@@ -23,8 +23,12 @@
 !/.github/**
 !/.grok/
 !/.grok/**
+!/.specify/
+!/.specify/**
 !/docs/
 !/docs/**
+!/specs/
+!/specs/**
 !/conformance/
 !/conformance/**
 /conformance/spec/score.json
