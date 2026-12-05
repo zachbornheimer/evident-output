@@ -1286,7 +1286,7 @@ Opaque Define work automatically records application identity as its conservativ
 
 Finish writes the manifest; one background writer folds pending commits into one atomic write. A failed save renders a `manifest not saved: <reason>` warning and `Close` returns the error. A write that failed is retried on the next flush.
 
-## 31. Composition: capabilities, topology, values (v1.2 direction)
+## 31. Composition: values and dynamic topology (1.2)
 
 Principle: **callers declare work, topology builders declare structure, Evo owns execution.** Typed dataflow, scheduler topology, and executable work are separate concerns.
 
@@ -1433,17 +1433,30 @@ Noun/category names belong naturally on Group/Sequence. Tasks are independently 
 
 MCP enforces this composition model (<issue id="2948e4e5-3e19-4810-9034-3145bd0ce472" href="https://linear.app/zysys/issue/ZYS-1368/eo-mcp-v12-enforce-typed-dataflow-container-owned-dynamic-topology">ZYS-1368</issue>). If a real consumer cannot express the clean shape in its target Evo version, MCP emits the pit-of-success product-gap event (<issue id="980cc99a-1eb1-443f-9af9-eb8c6415f2da" href="https://linear.app/zysys/issue/ZYS-1369/eo-mcp-pit-of-success-gap-event-deduped-linear-ticket">ZYS-1369</issue>), does not invent local Evo syntax, and keeps `recheck_required=true`.
 
-### Not yet in Evo
+### In 1.2
 
-| Need                                                                                  | Ticket                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Compiler-checked Task values via `Compute[T]`                                         | <issue id="1f0ad2a6-dd1b-4a9b-a4ab-c530a318b4d4" href="https://linear.app/zysys/issue/ZYS-1198/eo-v12-typed-values-between-tasks-via-computet">ZYS-1198</issue>                         |
-| Container-owned dynamic topology after typed predecessors                             | <issue id="7d9233f2-6fd4-4bdc-bf93-847421762efa" href="https://linear.app/zysys/issue/ZYS-1199/eo-v12-container-owned-dynamic-topology-after-typed-predecessors">ZYS-1199</issue>       |
-| Exported `evo.Container` for Output/Group/Sequence topology builders                  | <issue id="7b720d61-3fb2-4b54-bc2c-c0873a635bdb" href="https://linear.app/zysys/issue/ZYS-1203/eo-v12-export-evocontainer-for-rungroupsequence-topology-builders">ZYS-1203</issue>      |
-| MCP enforcement of typed dataflow + container-owned topology                          | <issue id="2948e4e5-3e19-4810-9034-3145bd0ce472" href="https://linear.app/zysys/issue/ZYS-1368/eo-mcp-v12-enforce-typed-dataflow-container-owned-dynamic-topology">ZYS-1368</issue>     |
-| MCP pit-of-success gap event -> deduped Linear ticket                                 | <issue id="980cc99a-1eb1-443f-9af9-eb8c6415f2da" href="https://linear.app/zysys/issue/ZYS-1369/eo-mcp-pit-of-success-gap-event-deduped-linear-ticket">ZYS-1369</issue>                  |
-| Attempts: retry a unit until Verify passes; a failed attempt does not fail the parent | <issue id="74c2c01f-a71c-48be-a86c-f71fb8bc91ac" href="https://linear.app/zysys/issue/ZYS-1204/eo-v12-attempts-a-container-that-retries-a-unit-until-it-converges">ZYS-1204</issue>     |
-| yaegi symbols package shipped by Evo                                                  | <issue id="5ca4a33f-251e-4389-8079-1329dff27556" href="https://linear.app/zysys/issue/ZYS-1202/eo-v12-ship-a-yaegi-symbols-package-so-interpreted-code-can-import-evo">ZYS-1202</issue> |
+These additions are implemented in the repository; `specs/001-evident-output-1x/audit.md` records their conformance evidence.
+
+| Addition | Ticket |
+| --- | --- |
+| Compiler-checked Task values via `Compute[T]` | <issue id="1f0ad2a6-dd1b-4a9b-a4ab-c530a318b4d4" href="https://linear.app/zysys/issue/ZYS-1198/eo-v12-typed-values-between-tasks-via-computet">ZYS-1198</issue> |
+| Container-owned dynamic topology after typed predecessors | <issue id="7d9233f2-6fd4-4bdc-bf93-847421762efa" href="https://linear.app/zysys/issue/ZYS-1199/eo-v12-container-owned-dynamic-topology-after-typed-predecessors">ZYS-1199</issue> |
+| Exported `evo.Container` for Output/Group/Sequence topology builders | <issue id="7b720d61-3fb2-4b54-bc2c-c0873a635bdb" href="https://linear.app/zysys/issue/ZYS-1203/eo-v12-export-evocontainer-for-rungroupsequence-topology-builders">ZYS-1203</issue> |
+| MCP enforcement of typed dataflow + container-owned topology | <issue id="2948e4e5-3e19-4810-9034-3145bd0ce472" href="https://linear.app/zysys/issue/ZYS-1368/eo-mcp-v12-enforce-typed-dataflow-container-owned-dynamic-topology">ZYS-1368</issue> |
+| MCP pit-of-success gap event -> deduped Linear ticket | <issue id="980cc99a-1eb1-443f-9af9-eb8c6415f2da" href="https://linear.app/zysys/issue/ZYS-1369/eo-mcp-pit-of-success-gap-event-deduped-linear-ticket">ZYS-1369</issue> |
+| One elapsed format | §32 |
+| Long-running tail, quiet, daemon Ready/Restarted/StoppedBy | §33 |
+| Ledger fold | §34 |
+| Conclusion-time summary | §36 |
+
+### Not in evo
+
+| Out | Why |
+| --- | --- |
+| Attempts: retry a unit until Verify passes; a failed attempt does not fail the parent | Retry is a new process. Basis and Evidence skip already-satisfied work. <issue id="74c2c01f-a71c-48be-a86c-f71fb8bc91ac" href="https://linear.app/zysys/issue/ZYS-1204/eo-v12-attempts-a-container-that-retries-a-unit-until-it-converges">ZYS-1204</issue> |
+| yaegi symbols package shipped by Evo | Not a vocabulary word and not a 1.2 addition. <issue id="5ca4a33f-251e-4389-8079-1329dff27556" href="https://linear.app/zysys/issue/ZYS-1202/eo-v12-ship-a-yaegi-symbols-package-so-interpreted-code-can-import-evo">ZYS-1202</issue> |
+| Tree, Find, Download, Extract, Clone, Checksum | Not in the freeze. Files and processes stay File, Patch, Exec, Effect. <issue id="4e5baef4-0edf-4228-a320-7fdac64fdee1" href="https://linear.app/zysys/issue/ZYS-1382/eo-unify-filetreefindexec-around-task-basis-and-automatic-filesystem">ZYS-1382</issue> |
+| Metric aggregation as a new noun | Use Fact. <issue id="f29ac060-5c1f-40a8-bfdf-070aa8fa77cf" href="https://linear.app/zysys/issue/ZYS-945/eo-post-11-metric-aggregation-projection-39">ZYS-945</issue> |
 
 ### Rendering note
 
@@ -1482,3 +1495,11 @@ A hillclimb step is rejected if it touches a frozen path, edits Go beyond string
 **Conclusion-time summary (amends 17; ZYS-1533).** The footer/conclusion stays Evo-owned and final. The application contributes an optional summary to Evo before the Conclusion is rendered; Evo renders Conclusion, then footer, then exit. There is no after-finish writer. Output printed after the run's footer is not a supported path.
 
 **MCP gap tickets (amends 21; ZYS-1369).** The Linear credential lives server-side in the MCP environment only. Until the MCP deployment has a write credential channel, a product-gap event returns `ticket_required=true` plus a paste-ready issue payload and keeps `recheck_required=true`.
+
+## 37. Owner decisions, 2026-10-04 (amend sections 31 and 33)
+
+**1.2 scope.** 1.2 is §§31–36 only: `Compute[T]` / `Get`, `Container`, `Group`/`Sequence.Define`, one elapsed format, live tail and quiet, daemon Ready/Restarted/StoppedBy, ledger fold, conclusion-time summary, MCP composition rules and gap-ticket payload. The 1.1 Vocabulary freeze is unchanged.
+
+**Retry.** There is no retry container in evo. If work must be tried again, run the binary again. Basis and Evidence skip Tasks that are already satisfied. False skip is forbidden; extra work is fine. `Computed[T]` is the value a successful Task produced; it is not a retry record.
+
+**Not 1.2 vocabulary.** Attempts, yaegi, Tree, Find, Download, Extract, Clone, and Checksum are not evo. File, Patch, Exec, and Effect remain how files and processes work.
