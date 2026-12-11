@@ -7,9 +7,10 @@ import (
 	"testing"
 )
 
-// changelogUnreleasedHeading opens the CHANGELOG section for the release
-// being prepared; it ends at the next "## " heading.
-const changelogUnreleasedHeading = "## 2.0.0 (unreleased)"
+// changelogReleaseHeading opens the CHANGELOG section for the 2.0 release;
+// it ends at the next "## " heading. The release cut rewrote the unreleased
+// heading to the dated one.
+const changelogReleaseHeading = "## [2.0.0] - 2026-12-11"
 
 // sectionSign matches a numbered-section citation: "§4", "§ 7", "§2.1".
 var sectionSign = regexp.MustCompile(`§\s?(\d+(?:\.\d+)*)`)
@@ -29,14 +30,14 @@ func changelogUnreleasedLines(t *testing.T) (lines []string, first int) {
 	start := -1
 	for i, line := range all {
 		switch {
-		case line == changelogUnreleasedHeading:
+		case line == changelogReleaseHeading:
 			start = i
 		case start >= 0 && strings.HasPrefix(line, "## "):
 			return all[start:i], start + 1
 		}
 	}
 	if start < 0 {
-		t.Fatalf("CHANGELOG.md has no %q section", changelogUnreleasedHeading)
+		t.Fatalf("CHANGELOG.md has no %q section", changelogReleaseHeading)
 	}
 	return all[start:], start + 1
 }
