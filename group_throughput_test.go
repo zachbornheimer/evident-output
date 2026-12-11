@@ -47,6 +47,32 @@ func runGroup1kPlain(tb testing.TB) {
 	}
 }
 
+// skipIfRace skips when the race detector is on. It inflates time and
+// allocations, so every bound in this file is enforced by the plain run.
+func skipIfRace(t *testing.T) {
+	t.Helper()
+	if scaletest.RaceDetector {
+		t.Skip("the race detector inflates time and allocations; the plain run enforces the bound")
+	}
+}
+
+// skipUnlessBaselineHost skips unless this host is the one v1GroupNsPerOp was
+// recorded on: the perf baseline env is set, workers are reused, the race
+// detector is off, and the load is under group1kBusyLoad.
+func skipUnlessBaselineHost(t *testing.T) {
+	t.Helper()
+	if os.Getenv(perfBaselineEnv) != "1" {
+		t.Skip("machine-specific baseline; run via mise run perf")
+	}
+	if !graph.WorkerReuseAvailable() {
+		t.Skip("worker reuse needs the /sched/goroutines-created runtime metric (Go 1.27); this toolchain runs every Task on its own goroutine, which the v1.0.0 bound does not describe")
+	}
+	skipIfRace(t)
+	if busy, reason := scaletest.HostLoadExceeds(group1kBusyLoad); busy {
+		t.Skip(reason)
+	}
+}
+
 func BenchmarkGroup1kPlain(b *testing.B) {
 	b.ReportAllocs()
 	for range b.N {
@@ -66,9 +92,7 @@ const group1kPlainBound = 200 * time.Millisecond
 // race detector slows every Task several times over, so a -race build skips
 // and the plain run enforces the bound.
 func TestGroup1kPlainStaysUnder200ms(t *testing.T) {
-	if scaletest.RaceDetector {
-		t.Skip("the race detector slows every Task several times over; the plain run enforces the bound")
-	}
+	skipIfRace(t)
 	if busy, reason := scaletest.HostIsBusy(); busy {
 		t.Skip(reason)
 	}
@@ -91,9 +115,7 @@ const v1GroupBytesPerOp = 7_390_000
 // detector does inflate them (about 7.9 MB/op), so a -race build skips; the
 // plain run enforces the bound.
 func TestGroup1kPlainBytesPerOpUnderV1(t *testing.T) {
-	if scaletest.RaceDetector {
-		t.Skip("the race detector instruments allocations and inflates bytes/op; the plain run enforces the v1.0.0 bound")
-	}
+	skipIfRace(t)
 	result := testing.Benchmark(BenchmarkGroup1kPlain)
 	if got := result.AllocedBytesPerOp(); got > v1GroupBytesPerOp {
 		t.Fatalf("1,000 trivial Tasks in one Plain Group allocated %d B/op (%d allocs/op), want <= v1.0.0's %d",
@@ -131,9 +153,7 @@ func group1kAllocsCeiling() int64 {
 // -race build skips and the plain run enforces the bound. The ceiling follows
 // the toolchain: group1kAllocsCeiling.
 func TestGroup1kPlainAllocsPerTaskUnderBound(t *testing.T) {
-	if scaletest.RaceDetector {
-		t.Skip("the race detector instruments allocations and inflates allocs/op; the plain run enforces the bound")
-	}
+	skipIfRace(t)
 	ceiling := group1kAllocsCeiling()
 	result := testing.Benchmark(BenchmarkGroup1kPlain)
 	if got := result.AllocsPerOp(); got > ceiling {
@@ -178,18 +198,7 @@ const perfBaselineEnv = "EVO_PERF_BASELINE"
 // because the baseline was recorded on a quiet one; the race detector skips,
 // because it slows every Task.
 func TestGroup1kPlainWallTimeWithinTwentyPercentOfV1(t *testing.T) {
-	if os.Getenv(perfBaselineEnv) != "1" {
-		t.Skip("machine-specific baseline; run via mise run perf")
-	}
-	if !graph.WorkerReuseAvailable() {
-		t.Skip("worker reuse needs the /sched/goroutines-created runtime metric (Go 1.27); this toolchain runs every Task on its own goroutine, which the v1.0.0 bound does not describe")
-	}
-	if scaletest.RaceDetector {
-		t.Skip("the race detector slows every Task several times over; the plain run enforces the v1.0.0 bound")
-	}
-	if busy, reason := scaletest.HostLoadExceeds(group1kBusyLoad); busy {
-		t.Skip(reason)
-	}
+	skipUnlessBaselineHost(t)
 	bound := time.Duration(v1GroupNsPerOp * group1kWallMargin)
 	perOp := scaletest.FastestUnder(group1kMaxSamples, bound, func() time.Duration {
 		return scaletest.Elapsed(func() {
