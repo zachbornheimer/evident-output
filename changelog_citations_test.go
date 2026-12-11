@@ -7,12 +7,19 @@ import (
 	"testing"
 )
 
-// A repeated capture keeps only its last match, so one grammar holds the cite span and the number split.
-var contractSectionCitation = struct {
-	cite, id *regexp.Regexp
-}{
-	regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`),
-	regexp.MustCompile(`\d+(?:\.\d+)*`),
+// A repeated capture group keeps only its last id, so a slash-continued cite
+// needs two patterns: cite spans the whole cite, id every number inside it.
+var (
+	contractSectionCite = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`)
+	contractSectionID   = regexp.MustCompile(`\d+(?:\.\d+)*`)
+)
+
+func citedContractSectionIDs(line string) []string {
+	var ids []string
+	for _, match := range contractSectionCite.FindAllStringSubmatch(line, -1) {
+		ids = append(ids, contractSectionID.FindAllString(match[1], -1)...)
+	}
+	return ids
 }
 
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
@@ -42,11 +49,9 @@ func TestReleaseNotesCiteExistingContractSections(t *testing.T) {
 	known := contractSections(t)
 	lines, lineNo := currentReleaseNotes(t)
 	for _, line := range lines {
-		for _, match := range contractSectionCitation.cite.FindAllStringSubmatch(line, -1) {
-			for _, id := range contractSectionCitation.id.FindAllString(match[1], -1) {
-				if !known[id] {
-					t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
-				}
+		for _, id := range citedContractSectionIDs(line) {
+			if !known[id] {
+				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
 			}
 		}
 		lineNo++
