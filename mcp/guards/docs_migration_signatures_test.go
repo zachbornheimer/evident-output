@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	oneOneGuideRelPath = "docs/migration/1.1.md"
-	afterOneOneMarker  = "**After (1.1):**"
-	codeFence          = "```"
-	oneOneComment      = "// 1.1"
-	oneZeroComment     = "// 1.0"
+	oneOneGuideRelPath  = "docs/migration/1.1.md"
+	oneOneGoldenRelPath = "testdata/api_golden_1.1.txt"
+	afterOneOneMarker   = "**After (1.1):**"
+	codeFence           = "```"
+	oneOneComment       = "// 1.1"
+	oneZeroComment      = "// 1.0"
 )
 
 // funcDeclLine matches a top-level Go func declaration: optional receiver
@@ -48,18 +49,20 @@ func TestMigrationGuide_OneOneSignaturesExistInAPIGolden(t *testing.T) {
 	for _, sig := range signatures {
 		if !declared[sig.key] {
 			t.Errorf("%s:%d: %q is presented as 1.1 API but %s does not declare %s",
-				oneOneGuideRelPath, sig.line, sig.text, releasedGoldenRelPath, sig.key)
+				oneOneGuideRelPath, sig.line, sig.text, oneOneGoldenRelPath, sig.key)
 		}
 	}
 }
 
-// goldenFuncKeys is the set of Recv.Name / Name keys of every func the last
-// release's API contract declares: the 1.1 guide describes 1.x, which 2.0
-// replaced, so it is checked against the released golden.
+// goldenFuncKeys is the set of Recv.Name / Name keys of every func the 1.1
+// API contract declares. The released golden is the 2.0 surface, which
+// replaced 1.1, so a 1.1 signature checked against it fails for being 1.1.
+// testdata/api_golden_1.1.txt is the v1.1.0-rc.1 surface; it does not declare
+// Warn, which is the defect this guard exists to catch.
 func goldenFuncKeys(t *testing.T, root string) map[string]bool {
 	t.Helper()
 	keys := map[string]bool{}
-	for line := range readLineSet(t, filepath.Join(root, releasedGoldenRelPath)) {
+	for line := range readLineSet(t, filepath.Join(root, oneOneGoldenRelPath)) {
 		if m := goldenFuncDecl.FindStringSubmatch(line); m != nil {
 			keys[funcKey(m[1], m[2])] = true
 		}

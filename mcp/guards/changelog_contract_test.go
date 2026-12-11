@@ -8,8 +8,10 @@ import (
 	"testing"
 )
 
-// changelogCurrentHeading opens the section for the release being prepared.
-const changelogCurrentHeading = "## 2.0.0 (unreleased)"
+// changelogCurrentHeadingPrefix opens the current release section. The
+// release cut rewrites "## X.Y.Z (unreleased)" to "## [X.Y.Z] - date", so
+// the guard takes the first dated heading rather than a pinned one.
+const changelogCurrentHeadingPrefix = "## ["
 
 // changelogRemovedHeading opens the subsection that lists what the release
 // removed; names there are the point of the list.
@@ -34,14 +36,14 @@ func currentChangelogSection(t *testing.T, path string) (lines []string, firstLi
 	start := -1
 	for i, line := range all {
 		switch {
-		case line == changelogCurrentHeading:
+		case start < 0 && strings.HasPrefix(line, changelogCurrentHeadingPrefix):
 			start = i
 		case start >= 0 && strings.HasPrefix(line, "## "):
 			return all[start:i], start + 1
 		}
 	}
 	if start < 0 {
-		t.Fatalf("%s has no %q section", path, changelogCurrentHeading)
+		t.Fatalf("%s has no %q section", path, changelogCurrentHeadingPrefix)
 	}
 	return all[start:], start + 1
 }
