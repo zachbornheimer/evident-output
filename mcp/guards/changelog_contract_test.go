@@ -22,7 +22,7 @@ var changelogCodeSpan = regexp.MustCompile("`([^`\n]+)`")
 
 // changelogName matches one Go identifier, or evo.X / Type.Member, inside a
 // code span, up to a call or type parameter.
-var changelogName = regexp.MustCompile(`^(?:(evo)\.)?([A-Z]\w*)(?:\.([A-Z]\w*))?(?:[(\[].*)?$`)
+var changelogAPISpan = regexp.MustCompile(`^(?:(evo)\.)?([A-Z]\w*)(?:\.([A-Z]\w*))?(?:[(\[] .*)?$`)
 
 // currentChangelogSection is the 2.0.0 section of CHANGELOG.md: its heading
 // to the next "## " heading, as lines with their 1-based line numbers.
@@ -79,33 +79,43 @@ func TestChangelogCurrentSectionNamesOnlyContractSymbols(t *testing.T) {
 	root := moduleRoot(t)
 	surface := readContractSurface(t, filepath.Join(root, "CONTRACT.md"))
 	lines, first := currentChangelogSection(t, filepath.Join(root, "CHANGELOG.md"))
-	inRemovedList := removedListLines(lines)
-	retired := removedNames(lines, inRemovedList, surface)
+	inRemoved := removedListLines(lines)
+	retired := namesRetiredInRemovedLists(lines, inRemoved, surface)
 	for i, line := range lines {
-		// Main takes the Config first; the 1.x spelling is wrong even where
-		// the section lists what 2.0 removed.
-		if oneArgMain.MatchString(line) {
-			t.Errorf("CHANGELOG.md:%d spells evo.Main(run); 2.0 is evo.Main(cfg, run):\n%s", first+i, line)
-		}
-		if inRemovedList[i] || saysRemoved.MatchString(line) {
+		reportOneArgMain(t, first+i, line)
+		if inRemoved[i] || removedNote.MatchString(line) {
 			continue
 		}
-		for _, span := range changelogCodeSpan.FindAllStringSubmatch(line, -1) {
-			if bad := changelogViolation(surface, retired, span[1]); bad != "" {
-				t.Errorf("CHANGELOG.md:%d names %s, which CONTRACT.md does not list:\n%s", first+i, bad, line)
-			}
+		reportSpan(t, surface, retired, first+i, line)
+		reportBareRetired(t, first+i, line)
+	}
+}
+
+func reportOneArgMain(t *testing.T, lineNo int, line string) {
+	t.Helper()
+	if oneArgMain.MatchString(line) {
+		t.Errorf("CHANGELOG.md:%d spells evo.Main(run); 2.0 is evo.Main(cfg, run):\n%s", lineNo, line)
+	}
+}
+
+func reportSpan(t *testing.T, surface contractSurface, retired map[string]bool, lineNo int, line string) {
+	t.Helper()
+	for _, span := range changelogCodeSpan.FindAllStringSubmatch(line, -1) {
+		if bad := spanOutsideContract(surface, retired, span[1]); bad != "" {
+			t.Errorf("CHANGELOG.md:%d names %s, which CONTRACT.md does not list:\n%s", lineNo, bad, line)
 		}
-		for _, hit := range unqualifiedRetiredNames(line) {
-			t.Errorf("CHANGELOG.md:%d uses the retired name %s outside a list of removed names:\n%s", first+i, hit.name, line)
-		}
+	}
+}
+
+func reportBareRetired(t *testing.T, lineNo int, line string) {
+	t.Helper()
+	for _, hit := range unqualifiedRetiredNames(line) {
+		t.Errorf("CHANGELOG.md:%d uses the retired name %s outside a list of removed names:\n%s", lineNo, hit.name, line)
 	}
 }
 
 // oneArgMain matches the 1.x call evo.Main(run), which 2.0 takes a Config for.
 var oneArgMain = regexp.MustCompile(`evo\.Main\(run\)`)
-
-// saysRemoved marks a line that says a name was removed.
-var saysRemoved = regexp.MustCompile(`(?i)\bremoved\b`)
 
 // exportedIdentifier matches one exported Go identifier.
 var exportedIdentifier = regexp.MustCompile(`[A-Z]\w*`)
@@ -113,7 +123,7 @@ var exportedIdentifier = regexp.MustCompile(`[A-Z]\w*`)
 // removedNames are the identifiers the section's lists of removed names put
 // in code spans, less every name CONTRACT.md lists (Create, Update and Delete
 // were 1.x functions and are 2.0 constants).
-func removedNames(lines []string, inRemovedList map[int]bool, surface contractSurface) map[string]bool {
+func namesRetiredInRemovedLists(lines []string, inRemovedList map[int]bool, surface contractSurface) map[string]bool {
 	names := map[string]bool{}
 	for i, line := range lines {
 		if !inRemovedList[i] {
@@ -131,8 +141,8 @@ func removedNames(lines []string, inRemovedList map[int]bool, surface contractSu
 }
 
 // changelogViolation is the name in span the contract does not list, or "".
-func changelogViolation(surface contractSurface, retired map[string]bool, span string) string {
-	m := changelogName.FindStringSubmatch(span)
+func spanOutsideContract(surface contractSurface, retired map[string]bool, span string) string {
+	m := changelogAPISpan.FindStringSubmatch(span)
 	if m == nil {
 		return ""
 	}
