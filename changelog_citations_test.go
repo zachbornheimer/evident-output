@@ -7,25 +7,19 @@ import (
 	"testing"
 )
 
-// contractSectionCitation is the one grammar for a changelog cite.
-// FindAllStringSubmatch returns only the last repeat of a capture group, so a
-// slash-continued cite is one match and sectionIDs reads every id from it.
-type contractCite struct {
-	cite *regexp.Regexp
-	id   *regexp.Regexp
-}
+// A repeated capture group keeps only its last id, so a slash-continued cite
+// needs two patterns: cite spans the whole cite, id every number inside it.
+var (
+	contractSectionCite = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`)
+	contractSectionID   = regexp.MustCompile(`\d+(?:\.\d+)*`)
+)
 
-func (c contractCite) sectionIDs(line string) []string {
+func citedContractSectionIDs(line string) []string {
 	var ids []string
-	for _, match := range c.cite.FindAllStringSubmatch(line, -1) {
-		ids = append(ids, c.id.FindAllString(match[1], -1)...)
+	for _, match := range contractSectionCite.FindAllStringSubmatch(line, -1) {
+		ids = append(ids, contractSectionID.FindAllString(match[1], -1)...)
 	}
 	return ids
-}
-
-var contractSectionCitation = contractCite{
-	cite: regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`),
-	id:   regexp.MustCompile(`\d+(?:\.\d+)*`),
 }
 
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
@@ -55,11 +49,10 @@ func TestReleaseNotesCiteExistingContractSections(t *testing.T) {
 	known := contractSections(t)
 	lines, lineNo := currentReleaseNotes(t)
 	for _, line := range lines {
-		for _, id := range contractSectionCitation.sectionIDs(line) {
-			if known[id] {
-				continue
+		for _, id := range citedContractSectionIDs(line) {
+			if !known[id] {
+				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
 			}
-			t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
 		}
 		lineNo++
 	}
