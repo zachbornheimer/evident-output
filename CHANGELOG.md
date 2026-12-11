@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 2.0.0 (unreleased)
+## [2.0.0] - 2026-12-11
 
 Evident Output 2.0 is a new contract: the public surface is exactly the
 tables in [`CONTRACT.md`](CONTRACT.md). See
