@@ -7,14 +7,12 @@ import (
 	"testing"
 )
 
-// contractSectionCitation is the one grammar for a contract-section cite in
-// release notes. Group 1 is the section number. A slash continues the match,
-// so a later number in the same cite is seen too.
+// contractSectionCitation matches one contract-section cite. Group 1 is the
+// section number. A slash continues the match so a later number is seen too.
 var contractSectionCitation = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*)`)
 
-// currentReleaseNotes is the first ## [version] section of CHANGELOG.md,
-// lines and the 1-based line number of its heading. Older notes are out of
-// scope: a stale citation there is history, not the current release.
+// currentReleaseNotes returns the first ## [version] section of CHANGELOG.md
+// and the 1-based line number of its heading.
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
 	t.Helper()
 	body, err := os.ReadFile("CHANGELOG.md")
@@ -24,13 +22,11 @@ func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
 	all := strings.Split(string(body), "\n")
 	start := -1
 	for i, line := range all {
-		if start < 0 {
-			if strings.HasPrefix(line, "## [") {
-				start = i
-			}
+		if start < 0 && strings.HasPrefix(line, "## [") {
+			start = i
 			continue
 		}
-		if strings.HasPrefix(line, "## ") {
+		if start >= 0 && strings.HasPrefix(line, "## ") {
 			return all[start:i], start + 1
 		}
 	}
@@ -40,17 +36,14 @@ func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
 	return all[start:], start + 1
 }
 
-// TestReleaseNotesCiteExistingContractSections fails when the current
-// CHANGELOG release cites a CONTRACT.md section that does not exist.
 func TestReleaseNotesCiteExistingContractSections(t *testing.T) {
 	known := contractSections(t)
 	lines, lineNo := currentReleaseNotes(t)
 	for _, line := range lines {
 		for _, match := range contractSectionCitation.FindAllStringSubmatch(line, -1) {
-			if known[match[1]] {
-				continue
+			if !known[match[1]] {
+				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, match[1], line)
 			}
-			t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, match[1], line)
 		}
 		lineNo++
 	}
