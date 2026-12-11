@@ -7,7 +7,11 @@ import (
 	"testing"
 )
 
-var contractSectionCitation = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*)`)
+// contractSectionCitation matches one cite of a CONTRACT.md section in release
+// notes: a contract word, an optional colon, then a section sign or the
+// word "section", then a number. A bare
+// section sign with no contract word is not this guard's to judge.
+var contractSectionCitation = regexp.MustCompile(`(?i)\bcontract(?:\.md)?\s*(?::\s*)?(?:§\s?|sections?\s+)(\d+(?:\.\d+)*)`)
 
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
 	t.Helper()
