@@ -7,9 +7,8 @@ import (
 	"testing"
 )
 
-// contractSectionCitation matches one contract-section cite in release notes:
-// "CONTRACT §2", "contract section 7", "CONTRACT.md sections 8". A slash-continued
-// cite is several matches of this grammar, not one capture.
+// The section-sign arm matches each segment of a slash-continued cite, so one
+// pattern finds every id.
 var contractSectionCitation = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*)`)
 
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
