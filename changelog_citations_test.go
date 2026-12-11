@@ -7,12 +7,19 @@ import (
 	"testing"
 )
 
-// contractSectionCitation matches one contract-section cite. Group 1 is the
-// section number. A slash continues the match so a later number is seen too.
-var contractSectionCitation = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*)`)
+// contractSectionCitation is the one grammar for a contract-section cite,
+// including a slash-continued cite. cite matches the
+// whole cite; id is every section number inside it. A repeated capture group
+// keeps only its last id, so the ids cannot be a group of cite: the first
+// id would pass unchecked while the test still passed on the last id.
+var contractSectionCitation = struct {
+	cite *regexp.Regexp
+	id   *regexp.Regexp
+}{
+	cite: regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`),
+	id:   regexp.MustCompile(`\d+(?:\.\d+)*`),
+}
 
-// currentReleaseNotes returns the first ## [version] section of CHANGELOG.md
-// and the 1-based line number of its heading.
 func currentReleaseNotes(t *testing.T) (lines []string, firstLine int) {
 	t.Helper()
 	body, err := os.ReadFile("CHANGELOG.md")
@@ -40,9 +47,12 @@ func TestReleaseNotesCiteExistingContractSections(t *testing.T) {
 	known := contractSections(t)
 	lines, lineNo := currentReleaseNotes(t)
 	for _, line := range lines {
-		for _, match := range contractSectionCitation.FindAllStringSubmatch(line, -1) {
-			if !known[match[1]] {
-				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, match[1], line)
+		for _, match := range contractSectionCitation.cite.FindAllStringSubmatch(line, -1) {
+			for _, id := range contractSectionCitation.id.FindAllString(match[1], -1) {
+				if known[id] {
+					continue
+				}
+				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
 			}
 		}
 		lineNo++
