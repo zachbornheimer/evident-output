@@ -62,8 +62,13 @@ const group1kPlainBound = 200 * time.Millisecond
 
 // TestGroup1kPlainStaysUnder200ms guards the throughput the benchmark
 // measures. Wall time only means something on an idle host, so a loaded one
-// skips rather than fails; the fastest of several runs is the estimate.
+// skips rather than fails; the fastest of several runs is the estimate. The
+// race detector slows every Task several times over, so a -race build skips
+// and the plain run enforces the bound.
 func TestGroup1kPlainStaysUnder200ms(t *testing.T) {
+	if scaletest.RaceDetector {
+		t.Skip("the race detector slows every Task several times over; the plain run enforces the bound")
+	}
 	if busy, reason := scaletest.HostIsBusy(); busy {
 		t.Skip(reason)
 	}
