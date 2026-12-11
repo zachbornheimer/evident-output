@@ -7,15 +7,23 @@ import (
 	"testing"
 )
 
-// contractSectionCitation is the one grammar for a contract-section cite,
-// including a slash-continued cite. cite matches the
-// whole cite; id is every section number inside it. A repeated capture group
-// keeps only its last id, so the ids cannot be a group of cite: the first
-// id would pass unchecked while the test still passed on the last id.
-var contractSectionCitation = struct {
+// contractSectionCitation is the one grammar for a changelog cite.
+// FindAllStringSubmatch returns only the last repeat of a capture group, so a
+// slash-continued cite is one match and sectionIDs reads every id from it.
+type contractCite struct {
 	cite *regexp.Regexp
 	id   *regexp.Regexp
-}{
+}
+
+func (c contractCite) sectionIDs(line string) []string {
+	var ids []string
+	for _, match := range c.cite.FindAllStringSubmatch(line, -1) {
+		ids = append(ids, c.id.FindAllString(match[1], -1)...)
+	}
+	return ids
+}
+
+var contractSectionCitation = contractCite{
 	cite: regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`),
 	id:   regexp.MustCompile(`\d+(?:\.\d+)*`),
 }
@@ -47,13 +55,11 @@ func TestReleaseNotesCiteExistingContractSections(t *testing.T) {
 	known := contractSections(t)
 	lines, lineNo := currentReleaseNotes(t)
 	for _, line := range lines {
-		for _, match := range contractSectionCitation.cite.FindAllStringSubmatch(line, -1) {
-			for _, id := range contractSectionCitation.id.FindAllString(match[1], -1) {
-				if known[id] {
-					continue
-				}
-				t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
+		for _, id := range contractSectionCitation.sectionIDs(line) {
+			if known[id] {
+				continue
 			}
+			t.Errorf("CHANGELOG.md:%d cites contract section %s, absent from CONTRACT.md: %s", lineNo, id, line)
 		}
 		lineNo++
 	}
