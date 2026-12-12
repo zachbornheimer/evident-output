@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
@@ -54,6 +56,12 @@ func ExampleExecute() {
 // A Config is complete at its zero value; set only what differs. Facades
 // replace the system boundaries, so a test runs Evo without a terminal.
 func ExampleConfig_dryRun() {
+	dir, cleanup := scratchDir()
+	defer cleanup()
+	branch := filepath.Join(dir, "branch")
+	if err := os.WriteFile(branch, nil, 0o600); err != nil {
+		panic(err)
+	}
 	var out bytes.Buffer
 	cfg := evo.Config{
 		Name:    "zq prune ~/repo",
@@ -64,7 +72,7 @@ func ExampleConfig_dryRun() {
 	evo.Execute(context.Background(), cfg, func(ctx context.Context, r *evo.Run) error {
 		r.Task("prune landed branches").Define(func(ctx context.Context) error {
 			return evo.Effect(ctx, evo.EffectSpec{Verb: evo.Delete, Object: "branch", Quantity: 3},
-				func(context.Context) error { return nil })
+				func(context.Context) error { return os.Remove(branch) })
 		})
 		return nil
 	})

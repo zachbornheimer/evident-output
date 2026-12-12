@@ -45,19 +45,24 @@ func cancelledWhileRunning(t *testing.T, mode evo.Output) contractRun {
 		<-started
 		cancel()
 	}()
-	return executeContract(ctx, t, evo.Config{Name: "outcome", Output: mode},
-		func(_ context.Context, r *evo.Run) error {
-			r.Task("a").Define(func(taskCtx context.Context) error {
-				close(started)
-				select {
-				case <-taskCtx.Done():
-					return taskCtx.Err()
-				case <-time.After(callbackPatience):
-					return errors.New("the run's cancellation never reached the callback")
-				}
-			})
-			return nil
+	return executeContract(ctx, t, evo.Config{Name: "outcome", Output: mode}, cancellationWaiter(started))
+}
+
+// cancellationWaiter declares one Task "a" that signals started and then
+// returns only once the run's context is cancelled.
+func cancellationWaiter(started chan struct{}) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
+		r.Task("a").Define(func(taskCtx context.Context) error {
+			close(started)
+			select {
+			case <-taskCtx.Done():
+				return taskCtx.Err()
+			case <-time.After(callbackPatience):
+				return errors.New("the run's cancellation never reached the callback")
+			}
 		})
+		return nil
+	}
 }
 
 func outcomeScenarios() []outcomeScenario {

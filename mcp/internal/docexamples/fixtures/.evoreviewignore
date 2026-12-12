@@ -1,0 +1,6 @@
+# Every fixture here is a ```go fence lifted out of a shipped doc, so its
+# text is owned by that doc, not by this repository's code style. A fence
+# that teaches the current dialect must also pass review, and
+# TestDocFixturesReviewClean reviews each such fixture directory directly.
+# The fences frozen at 1.0 or shown as a discouraged shape are expected to
+# carry findings, so the tree walk skips this corpus.

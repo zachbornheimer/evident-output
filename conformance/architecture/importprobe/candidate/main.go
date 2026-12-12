@@ -11,11 +11,12 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 
 	_ "github.com/zachbornheimer/evident-output/v2"
 )
 
 func main() {
-	fmt.Println(runtime.NumGoroutine())
+	_, _ = os.Stdout.WriteString(fmt.Sprintln(runtime.NumGoroutine()))
 }

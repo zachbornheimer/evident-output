@@ -85,7 +85,7 @@ func ExampleClock() {
 	var source evo.Clock = clock
 	start := source.Now()
 	clock.Advance(90 * time.Second)
-	fmt.Println(source.Now().Sub(start))
+	os.Stdout.WriteString(fmt.Sprintln(source.Now().Sub(start)))
 	// Output:
 	// 1m30s
 }
@@ -111,7 +111,7 @@ func ExampleProcess() {
 	runner.Script("/usr/bin/tool", testkit.ScriptedProcess{ExitCode: 3})
 	var process evo.Process = runner
 	code, err := process.Run(context.Background(), []string{"/usr/bin/tool", "--check"}, "", nil, io.Discard, io.Discard)
-	fmt.Println(code, err)
+	os.Stdout.WriteString(fmt.Sprintln(code, err))
 	// Output:
 	// 3 <nil>
 }
@@ -124,7 +124,7 @@ func ExampleFS() {
 	path := filepath.Join(dir, "notes.txt")
 	_ = files.WriteAtomic(path, []byte("hello"), 0o644)
 	contents, _ := files.ReadFile(path)
-	fmt.Println(string(contents))
+	os.Stdout.WriteString(fmt.Sprintln(string(contents)))
 	// Output:
 	// hello
 }

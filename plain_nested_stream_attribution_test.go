@@ -39,17 +39,7 @@ func TestPlainStreamsALateMemberUnderItsOwnGroup(t *testing.T) {
 		}
 	}
 	done := make(chan evo.Result, 1)
-	go func() {
-		done <- evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
-			clean := r.Group("clean caches")
-			npm, pip := clean.Group("npm"), clean.Group("pip")
-			npm.Task("a").Define(member(""))
-			npm.Task("b").Define(member("npm"))
-			pip.Task("a").Define(member("pip.a"))
-			pip.Task("b").Define(member("pip.b"))
-			return nil
-		})
-	}()
+	go func() { done <- evo.Execute(context.Background(), cfg, nestedGroupsRun(member)) }()
 
 	waitForStderr(t, &stderr, clock, "✓ a")
 	close(gates["pip.a"])
@@ -71,6 +61,21 @@ func TestPlainStreamsALateMemberUnderItsOwnGroup(t *testing.T) {
 		"✓ clean caches\n"
 	if got := stderr.String(); !strings.HasPrefix(got, want) {
 		t.Fatalf("npm's late member is not attributed to npm:\n%s\nwant it to start with:\n%s", got, want)
+	}
+}
+
+// nestedGroupsRun declares the interleaved two-Group tree the attribution
+// golden observes: npm's members at once or gated by npm, pip's gated by
+// pip.a and pip.b.
+func nestedGroupsRun(member func(string) func(context.Context) error) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
+		clean := r.Group("clean caches")
+		npm, pip := clean.Group("npm"), clean.Group("pip")
+		npm.Task("a").Define(member(""))
+		npm.Task("b").Define(member("npm"))
+		pip.Task("a").Define(member("pip.a"))
+		pip.Task("b").Define(member("pip.b"))
+		return nil
 	}
 }
 

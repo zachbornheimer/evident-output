@@ -28,7 +28,24 @@ func runLateDefine(t *testing.T, withDependent bool) lateDefineRun {
 	var lateRan atomic.Bool
 	cfg := evo.Config{Name: "late", Output: evo.JSONL}
 	cfg.Facades.Stdout, cfg.Facades.Stderr, cfg.Facades.Stdin = &stdout, &stderr, strings.NewReader("")
-	body := func(_ context.Context, r *evo.Run) error {
+	done := make(chan evo.Result, 1)
+	go func() {
+		done <- evo.Execute(context.Background(), cfg, lateDefineBody(&stdout, &lateRan, withDependent))
+	}()
+	select {
+	case res := <-done:
+		return lateDefineRun{run: contractRun{Result: res, Stdout: stdout.String(), Stderr: stderr.String()}, lateRan: lateRan.Load()}
+	case <-time.After(contractRunDeadline):
+		t.Fatalf("Execute did not return within %s; output so far:\n%s%s", contractRunDeadline, stdout.String(), stderr.String())
+		return lateDefineRun{}
+	}
+}
+
+// lateDefineBody declares the late-Define program: Tasks "late" and
+// "marker", a Task After marker, an optional Task After late, and a "definer"
+// that Defines "late" once the drain reports marker not started.
+func lateDefineBody(stdout *lockedBuffer, lateRan *atomic.Bool, withDependent bool) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
 		late := r.Task("late")
 		marker := r.Task("marker")
 		r.Task("after marker").After(marker).Define(func(context.Context) error { return nil })
@@ -44,15 +61,6 @@ func runLateDefine(t *testing.T, withDependent bool) lateDefineRun {
 			return nil
 		})
 		return nil
-	}
-	done := make(chan evo.Result, 1)
-	go func() { done <- evo.Execute(context.Background(), cfg, body) }()
-	select {
-	case res := <-done:
-		return lateDefineRun{run: contractRun{Result: res, Stdout: stdout.String(), Stderr: stderr.String()}, lateRan: lateRan.Load()}
-	case <-time.After(contractRunDeadline):
-		t.Fatalf("Execute did not return within %s; output so far:\n%s%s", contractRunDeadline, stdout.String(), stderr.String())
-		return lateDefineRun{}
 	}
 }
 

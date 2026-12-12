@@ -3,6 +3,8 @@ package evo_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 // errors.Is works, Explanation names the misuse, and the remedy for Compute on
 // a Task with a Verify talks about Compute and Verify.
 func TestMisuseAppearsInResult(t *testing.T) {
+	made := filepath.Join(t.TempDir(), "made")
 	cases := []struct {
 		name   string
 		body   evo.RunFunc
@@ -30,8 +33,11 @@ func TestMisuseAppearsInResult(t *testing.T) {
 		{
 			name: "Compute on a Task with a Verify",
 			body: func(_ context.Context, r *evo.Run) error {
-				made := r.Task("make").Verify(func(context.Context) (bool, error) { return false, nil })
-				evo.Compute(made, func(context.Context) (int, error) { return 1, nil })
+				makeTask := r.Task("make").Verify(func(context.Context) (bool, error) {
+					_, err := os.Stat(made)
+					return err == nil, nil
+				})
+				evo.Compute(makeTask, func(context.Context) (int, error) { return 1, nil })
 				return nil
 			},
 			remedy: []string{"Compute", "Verify", "make"},

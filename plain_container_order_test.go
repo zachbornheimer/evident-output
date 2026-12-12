@@ -26,16 +26,8 @@ func TestPlainWritesAGroupWhenItSettlesNotAtFinish(t *testing.T) {
 	cfg := func() evo.Config {
 		return evo.Config{Name: "order", Output: evo.Plain, MaxConcurrency: plainOrderCeiling, State: evo.State{Dir: t.TempDir(), AppID: "contract"}}
 	}
-	ok := func(context.Context) error { return nil }
-
 	t.Run("a Task that ran After the Group is written below it", func(t *testing.T) {
-		run := executeContract(context.Background(), t, cfg(), func(_ context.Context, r *evo.Run) error {
-			pool := r.Group("pool")
-			pool.Task("pool-one").Define(ok)
-			pool.Task("pool-two").Define(ok)
-			r.Task("after-pool").After(pool).Define(ok)
-			return nil
-		})
+		run := executeContract(context.Background(), t, cfg(), poolWithAfterTask())
 		if !inOrderOf(run.Stderr, "pool-one", "pool-two", "after-pool") {
 			t.Fatalf("want the Group's rows above the Task that ran after it, got:\n%s", run.Stderr)
 		}
@@ -49,15 +41,7 @@ func TestPlainWritesAGroupWhenItSettlesNotAtFinish(t *testing.T) {
 		c.Facades.Stdout = &lockedBuffer{}
 		c.Facades.Stdin = strings.NewReader("")
 		done := make(chan evo.Result, 1)
-		go func() {
-			done <- evo.Execute(context.Background(), c, func(_ context.Context, r *evo.Run) error {
-				r.Task("slow-job").Define(func(context.Context) error { <-release; return nil })
-				pool := r.Group("pool")
-				pool.Task("pool-one").Define(ok)
-				pool.Task("pool-two").Define(ok)
-				return nil
-			})
-		}()
+		go func() { done <- evo.Execute(context.Background(), c, slowJobAndPool(release)) }()
 		defer close(release)
 
 		deadline := time.After(plainOrderDeadline)
@@ -81,6 +65,32 @@ func TestPlainWritesAGroupWhenItSettlesNotAtFinish(t *testing.T) {
 			t.Fatalf("want the Group above slow-job, which settled after it, got:\n%s", stderr.String())
 		}
 	})
+}
+
+// slowJobAndPool declares a root Task held open until release closes and a
+// two-member Group, so a test can watch the Group settle while the Task runs.
+func slowJobAndPool(release <-chan struct{}) func(context.Context, *evo.Run) error {
+	ok := func(context.Context) error { return nil }
+	return func(_ context.Context, r *evo.Run) error {
+		r.Task("slow-job").Define(func(context.Context) error { <-release; return nil })
+		pool := r.Group("pool")
+		pool.Task("pool-one").Define(ok)
+		pool.Task("pool-two").Define(ok)
+		return nil
+	}
+}
+
+// poolWithAfterTask declares a two-member Group and a root Task that runs
+// After it, the topology whose settled row order the test pins.
+func poolWithAfterTask() func(context.Context, *evo.Run) error {
+	ok := func(context.Context) error { return nil }
+	return func(_ context.Context, r *evo.Run) error {
+		pool := r.Group("pool")
+		pool.Task("pool-one").Define(ok)
+		pool.Task("pool-two").Define(ok)
+		r.Task("after-pool").After(pool).Define(ok)
+		return nil
+	}
 }
 
 // inOrderOf reports that every needle appears in text, in order.
