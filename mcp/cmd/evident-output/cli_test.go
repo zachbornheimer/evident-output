@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,11 +12,73 @@ import (
 	"testing"
 )
 
-func TestCLI_ReviewPreviewExplainParity(t *testing.T) {
-	bin := buildCLI(t)
-	dir := t.TempDir()
-	src := filepath.Join(dir, "bad.go")
-	code := `package p
+// cliBin is the CLI built once in TestMain; every test runs that binary.
+var cliBin string
+
+// allCommands are the names help must state, in the CLI's own help order.
+var allCommands = []string{"adopt", "review", "preview", "explain", "contract", "version"}
+
+// TestMain builds the CLI once so the tests exercise the real process without
+// rebuilding it per test.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "evident-output-cli")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "evident-output tests: temp dir:", err)
+		os.Exit(1)
+	}
+	cliBin = filepath.Join(dir, "evident-output")
+	build := exec.Command("go", "build", "-buildvcs=false", "-o", cliBin, ".")
+	build.Dir = "."
+	if out, err := build.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "evident-output tests: build: %v\n%s", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// runCLI runs the built CLI and reports its stdout, its stderr and its exit
+// status, each stream kept separate.
+func runCLI(t *testing.T, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(cliBin, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return stdout.String(), stderr.String(), 0
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("%v: %v", args, err)
+	}
+	return stdout.String(), stderr.String(), exit.ExitCode()
+}
+
+// decodeJSON decodes a JSON page a command wrote to stdout.
+func decodeJSON(t *testing.T, out string, v any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(out), v); err != nil {
+		t.Fatalf("decode json: %v\n%s", err, out)
+	}
+}
+
+// writeFile writes one fixture file, creating its directory, and fails the test
+// when it cannot.
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const badGoSource = `package p
 import (
   "fmt"
   evo "github.com/zachbornheimer/evident-output/v2"
@@ -25,179 +90,160 @@ func f() {
   fmt.Printf("hi")
 }
 `
-	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
-	// review
-	out, err := exec.Command(bin, "review", src).CombinedOutput()
-	// exit 1 when findings require recheck is OK
-	if !strings.Contains(string(out), "STREAM-003") {
-		t.Fatalf("review: %v\n%s", err, out)
-	}
-	var rev map[string]any
-	// stdout-only JSON: CombinedOutput mixes stderr; re-run capturing stdout
-	cmd := exec.Command(bin, "review", src)
-	stdout, _ := cmd.Output()
-	if err := json.Unmarshal(stdout, &rev); err != nil {
-		// may have failed exit; still try unmarshal stdout
-		if len(stdout) == 0 {
-			t.Fatalf("no stdout from review: %v", err)
-		}
-	}
-	if rev != nil {
-		if _, ok := rev["findings"]; !ok {
-			t.Fatalf("review json missing findings: %v", rev)
-		}
-	}
+func warnGoSource(name string) string {
+	return "package p\n\nimport evo \"github.com/zachbornheimer/evident-output/v2\"\n\nfunc f(task *evo.TaskHandle) { task.Warn(\"" + name + "\") }\n"
+}
 
-	// preview
-	pout, err := exec.Command(bin, "preview", "--state=blocked", "--subject=demo").Output()
-	if err != nil {
-		t.Fatalf("preview: %v", err)
+func TestCLI_ReviewFileReportsFindingsOnStdout(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "bad.go")
+	writeFile(t, src, badGoSource)
+	stdout, stderr, code := runCLI(t, "review", src)
+	if code != 1 {
+		t.Fatalf("review exit = %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	if !strings.Contains(string(pout), "profiles") {
-		t.Fatalf("preview: %s", pout)
+	if !strings.Contains(stdout, "STREAM-003") {
+		t.Fatalf("review stdout missing STREAM-003:\n%s", stdout)
 	}
-
-	// explain
-	eout, err := exec.Command(bin, "explain", "STREAM-003").Output()
-	if err != nil {
-		t.Fatalf("explain: %v %s", err, eout)
+	var res struct {
+		Findings []json.RawMessage `json:"findings"`
 	}
-	if !strings.Contains(string(eout), "STREAM-003") {
-		t.Fatalf("explain: %s", eout)
+	decodeJSON(t, stdout, &res)
+	if len(res.Findings) == 0 {
+		t.Fatalf("review json has no findings:\n%s", stdout)
+	}
+	if stderr != "" {
+		t.Fatalf("review must write findings to stdout only, stderr: %s", stderr)
 	}
 }
 
 func TestCLI_ReviewDirectoryMergesFiles(t *testing.T) {
-	bin := buildCLI(t)
 	dir := t.TempDir()
-	a := `package a
-import evo "github.com/zachbornheimer/evident-output/v2"
-func f(task *evo.TaskHandle) { task.Warn("a") }
-`
-	b := `package b
-import evo "github.com/zachbornheimer/evident-output/v2"
-func f(task *evo.TaskHandle) { task.Warn("b") }
-`
-	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte(a), 0o600); err != nil {
-		t.Fatal(err)
+	writeFile(t, filepath.Join(dir, "a.go"), warnGoSource("a"))
+	writeFile(t, filepath.Join(dir, "b.go"), warnGoSource("b"))
+	stdout, _, code := runCLI(t, "review", dir)
+	if code != 1 {
+		t.Fatalf("review exit = %d, want 1\n%s", code, stdout)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte(b), 0o600); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(stdout, "API-032") {
+		t.Fatalf("review stdout missing API-032:\n%s", stdout)
 	}
-	cmd := exec.Command(bin, "review", dir)
-	stdout, _ := cmd.Output()
-	if !strings.Contains(string(stdout), "API-032") {
-		t.Fatalf("review dir missing API-032: %s", stdout)
-	}
-	if !strings.Contains(string(stdout), "a.go") || !strings.Contains(string(stdout), "b.go") {
-		t.Fatalf("review dir must merge both files: %s", stdout)
+	if !strings.Contains(stdout, "a.go") || !strings.Contains(stdout, "b.go") {
+		t.Fatalf("review must merge both files:\n%s", stdout)
 	}
 }
 
 func TestCLI_AdoptPrintsPagedJSON(t *testing.T) {
-	bin := buildCLI(t)
 	mixed := filepath.Join("..", "..", "internal", "agent", "adopt", "testdata", "mixed")
-	out, err := exec.Command(bin, "adopt", mixed).Output()
-	if err != nil {
-		t.Fatalf("adopt: %v\n%s", err, out)
+	stdout, stderr, code := runCLI(t, "adopt", mixed)
+	if code != 0 {
+		t.Fatalf("adopt exit = %d, want 0\nstderr: %s", code, stderr)
 	}
 	var page map[string]any
-	if err := json.Unmarshal(out, &page); err != nil {
-		t.Fatalf("adopt json: %v\n%s", err, out)
-	}
+	decodeJSON(t, stdout, &page)
 	for _, key := range []string{"findings", "rung", "remaining", "next_cursor", "next_action"} {
 		if _, ok := page[key]; !ok {
-			t.Errorf("adopt json missing %s: %s", key, out)
+			t.Errorf("adopt json missing %s:\n%s", key, stdout)
 		}
 	}
 	if page["next_action"] == "clean" {
-		t.Fatalf("mixed fixture is not clean: %s", out)
+		t.Fatalf("mixed fixture is not clean:\n%s", stdout)
 	}
 	raw, _ := json.Marshal(page["findings"])
 	if !strings.Contains(string(raw), "log.Fatal") && !strings.Contains(string(raw), "fmt.Printf") {
-		t.Fatalf("adopt findings missing mixed patterns: %s", out)
+		t.Fatalf("adopt findings missing mixed patterns:\n%s", stdout)
 	}
 }
 
-func TestCLI_HelpStatesHowToCallEveryCommand(t *testing.T) {
-	bin := buildCLI(t)
+func TestCLI_HelpNamesEveryCommand(t *testing.T) {
 	for _, args := range [][]string{{"help"}, {"--help"}, {"-h"}} {
-		out, err := exec.Command(bin, args...).Output()
-		if err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, out)
-		}
-		for _, command := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
-			if !strings.Contains(string(out), command) {
-				t.Fatalf("%v: help does not name %s:\n%s", args, command, out)
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, _, code := runCLI(t, args...)
+			if code != 0 {
+				t.Fatalf("%v exit = %d, want 0", args, code)
 			}
-		}
-	}
-	for command, want := range map[string]string{
-		"review":   "evident-output review",
-		"contract": "evident-output contract",
-		"preview":  "evident-output preview",
-	} {
-		out, err := exec.Command(bin, command, "--help").Output()
-		if err != nil {
-			t.Fatalf("%s --help: %v\n%s", command, err, out)
-		}
-		if !strings.Contains(string(out), want) {
-			t.Fatalf("%s --help does not state its use:\n%s", command, out)
-		}
+			for _, command := range allCommands {
+				if !strings.Contains(stdout, command) {
+					t.Fatalf("%v help does not name %s:\n%s", args, command, stdout)
+				}
+			}
+		})
 	}
 }
 
-func buildCLI(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "evident-output")
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-o", bin, ".")
-	cmd.Dir = "."
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+func TestCLI_CommandHelpStatesItsUse(t *testing.T) {
+	for _, command := range []string{"review", "contract", "preview"} {
+		t.Run(command, func(t *testing.T) {
+			stdout, _, code := runCLI(t, command, "--help")
+			if code != 0 {
+				t.Fatalf("%s --help exit = %d, want 0", command, code)
+			}
+			if want := "evident-output " + command; !strings.Contains(stdout, want) {
+				t.Fatalf("%s --help does not state its use:\n%s", command, stdout)
+			}
+		})
 	}
-	return bin
+}
+
+func TestCLI_PreviewRendersEveryEndingAsSuccess(t *testing.T) {
+	for _, state := range []string{"ok", "blocked", "failed"} {
+		t.Run(state, func(t *testing.T) {
+			stdout, _, code := runCLI(t, "preview", "--state="+state, "--subject=demo")
+			if code != 0 {
+				t.Fatalf("preview --state=%s exit = %d, want 0", state, code)
+			}
+			var page struct {
+				Profiles []json.RawMessage `json:"profiles"`
+			}
+			decodeJSON(t, stdout, &page)
+			if len(page.Profiles) == 0 {
+				t.Fatalf("preview --state=%s json has no profiles:\n%s", state, stdout)
+			}
+		})
+	}
+}
+
+func TestCLI_ExplainRulePrintsRule(t *testing.T) {
+	stdout, _, code := runCLI(t, "explain", "STREAM-003")
+	if code != 0 {
+		t.Fatalf("explain exit = %d, want 0", code)
+	}
+	var rule struct {
+		ID string `json:"id"`
+	}
+	decodeJSON(t, stdout, &rule)
+	if rule.ID != "STREAM-003" {
+		t.Fatalf("explain json id = %q, want STREAM-003:\n%s", rule.ID, stdout)
+	}
 }
 
 func TestCLI_ContractMatchesModuleRoot(t *testing.T) {
-	bin := buildCLI(t)
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(bin, "contract", "--dir", root).CombinedOutput()
-	if err != nil {
-		t.Fatalf("contract: %v\n%s", err, out)
+	stdout, stderr, code := runCLI(t, "contract", "--dir", root)
+	if code != 0 {
+		t.Fatalf("contract exit = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if stdout != "" || stderr != "" {
+		t.Fatalf("contract of the module root must be silent:\nstdout: %s\nstderr: %s", stdout, stderr)
 	}
 }
 
-func TestCLI_ContractReportsLabeledMismatches(t *testing.T) {
-	bin := buildCLI(t)
+func TestCLI_ContractReportsLabeledMismatchesOnStderr(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "testdata"), 0o755); err != nil {
-		t.Fatal(err)
+	writeFile(t, filepath.Join(dir, "p.go"), "package p\n\ntype OnlyType struct{}\n")
+	writeFile(t, filepath.Join(dir, "testdata", "api_golden.txt"), "type Other\n")
+	writeFile(t, filepath.Join(dir, "testdata", "api_required.txt"), "File\n")
+	stdout, stderr, code := runCLI(t, "contract", "--dir", dir)
+	if code != 1 {
+		t.Fatalf("contract exit = %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	src := "package p\n\ntype OnlyType struct{}\n"
-	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "testdata", "api_golden.txt"), []byte("type Other\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "testdata", "api_required.txt"), []byte("File\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(bin, "contract", "--dir", dir).CombinedOutput()
-	if err == nil {
-		t.Fatalf("want exit 1, got success:\n%s", out)
-	}
-	got := string(out)
 	for _, want := range []string{"extra:", "missing:", "required-missing:", "File"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("contract output missing %q:\n%s", want, got)
+		if !strings.Contains(stderr, want) {
+			t.Errorf("contract stderr missing %q:\n%s", want, stderr)
 		}
 	}
 }
