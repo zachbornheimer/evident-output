@@ -63,7 +63,6 @@ func (g *Graph) Settle(t *Task, state record.State) {
 
 func (g *Graph) settleLocked(t *Task, state record.State) {
 	t.Rec.Settle(state)
-	t.closeDone()
 	if t.gateFor != nil {
 		g.concludeGateLocked(t)
 		return
@@ -73,53 +72,6 @@ func (g *Graph) settleLocked(t *Task, state record.State) {
 		g.abandonLocked(t)
 	}
 	g.propagateSettleLocked(t)
-}
-
-// Done is the channel that closes when t settles. A Task that has already settled returns a closed channel, and a Task
-// nobody waits on keeps none: the channel exists only while a caller is parked on it. A caller selects on it; nothing polls.
-func (t *Task) Done() <-chan struct{} {
-	if t == nil || record.IsTerminalTask(t.Rec.State()) {
-		return closedDone
-	}
-	if ch := t.done.Load(); ch != nil {
-		return *ch
-	}
-	opened := make(chan struct{})
-	if !t.done.CompareAndSwap(nil, &opened) {
-		return *t.done.Load()
-	}
-	if record.IsTerminalTask(t.Rec.State()) {
-		t.closeDone()
-	}
-	return opened
-}
-
-// closedDone is the channel a caller of Done gets for a Task that has already settled, so that call allocates nothing.
-var closedDone <-chan struct{}
-
-// closedDonePtr marks a channel this Task already closed, so settle and Done cannot both close it.
-var closedDonePtr *chan struct{}
-
-func init() {
-	ch := make(chan struct{})
-	close(ch)
-	closedDone = ch
-	closedDonePtr = &ch
-}
-
-// closeDone wakes every Wait parked on t. A Task nobody waited on has no channel. The pointer swap makes the close happen once
-// when settle and Done race.
-func (t *Task) closeDone() {
-	if t == nil {
-		return
-	}
-	ch := t.done.Load()
-	if ch == nil || ch == closedDonePtr {
-		return
-	}
-	if t.done.CompareAndSwap(ch, closedDonePtr) {
-		close(*ch)
-	}
 }
 
 // MarkNotStarted settles t NotStarted: work that will now never run.
