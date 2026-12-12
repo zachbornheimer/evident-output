@@ -36,6 +36,9 @@ entries:
   - commit: f0d90673
     note: payload on a shared tty is written above the live region
     patch: patches/f0d90673.patch
+    moved:
+      - from: report.go
+        to: result.go
     tests:
       - pkg: .
         name: TestResultWriterPayloadSurvivesSharedTerminal

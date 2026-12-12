@@ -106,7 +106,9 @@ func (p Prover) Prove(e Entry) Result {
 }
 
 // checkPatchScope requires the patch to touch only non-test files the fix
-// commit changed, or whose removed lines the fix commit's files originally held: a patch that reaches further no longer re-introduces that
+// commit changed, a path the entry's moves declare, or whose removed lines
+// the fix commit's files originally held: a patch that reaches further no
+// longer re-introduces that
 // commit's bug. When the repository lacks the commit the scope cannot be
 // checked, and the returned note says so.
 func (p Prover) checkPatchScope(e Entry, patch []byte) (note string, err error) {
@@ -117,7 +119,7 @@ func (p Prover) checkPatchScope(e Entry, patch []byte) (note string, err error) 
 	if !available {
 		return fmt.Sprintf("scope unchecked: commit %s is not in this repository", e.Commit), nil
 	}
-	outside, err := outsideFixFollowingMoves(p.Git, patch, fixFiles)
+	outside, err := outsideFixFollowingMoves(p.Git, patch, fixFiles, e.Moves)
 	if err != nil {
 		return "", fmt.Errorf("blame lines patch %s removes: %w", e.Patch, err)
 	}
