@@ -148,10 +148,6 @@ func byteCount(b []byte) string {
 	return fmt.Sprintf("<%d bytes>", len(b))
 }
 
-func truncateForLog(b []byte, _ int) string {
-	return byteCount(b)
-}
-
 func superviseTool(id any, name string, deadline time.Duration, fn func(*atomic.Bool)) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
