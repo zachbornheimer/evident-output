@@ -171,6 +171,7 @@ depends = [
   "red-proof",
   "test-race",
   "examples",
+  "acceptance-v06-green",
 ]
 
 [tasks.verify-quiet-pty-stream]

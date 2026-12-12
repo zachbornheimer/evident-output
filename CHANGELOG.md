@@ -417,6 +417,157 @@ Released as a release candidate. These entries sat in the 2.0.0 section; they de
   `TaskHandle.Capture`:** retained stdout/stderr (ZYS-1185). Evidence now
   means only state-proof (`TaskEvidence`, `EvidencePhase`).
 
+### Changed
+
+- **Spinner period** is 50ms, down from 80ms. The live frame must change at
+  least every 100ms while work is Running; at 80ms, 20ms of timer jitter
+  broke that bound under host load. 50ms leaves 50ms of headroom. No API
+  change.
+
+- **`EVO_OUTPUT=json` and `EVO_OUTPUT=jsonl`** (breaking): with no `Format`
+  chosen, they now select `FormatJSON` (one `evo.run` document on stdout)
+  and `FormatJSONL` (`evo.event` lines on stdout, streamed), with human
+  output on stderr. They wrote the output.v1 `JSONDocument` and 0.4
+  `EventJSON` lines, which carry no Facts and no Kept/Skipped records, so a
+  machine consumer lost what human verbosity hides. The `evo.run` task
+  gains `dispositions` (`{disposition, reason, name, causes}`), and the
+  event stream a `disposition.recorded` event. With `FormatData` or
+  `FormatExternal` chosen, `EVO_OUTPUT` keeps the output.v1 projection on
+  stderr. See [`docs/migration/1.1.md`](docs/migration/1.1.md#evo_outputjson-and-jsonl-write-the-evorun-document).
+- **`After` on a Group or Sequence** (breaking behavior): 1.0 counted an
+  empty collection as done at once, so `out.Task("fetch").After(g)` wired
+  before the loop that fills `g` started immediately. In 1.1 an empty
+  collection named in `After` stays open until `g.Wait()`, a Wait on the
+  dependent, or the end of the run closes it, and it waits for every
+  child declared before then. A collection already populated when it is
+  named is taken as declared: a child declared into it later never gates
+  that edge. A Task declared into a Sequence step the Sequence has already
+  moved past runs after the Sequence's latest step. To keep 1.0's timing,
+  declare the children before the `After`, or call `g.Wait()` before the
+  dependent should start. See
+  [`docs/migration/1.1.md`](docs/migration/1.1.md#after-on-a-group-or-sequence-waits-for-its-members).
+- **`TaskHandle.Fact(name, value string) *TaskHandle`** (breaking for method
+  values and interfaces) returns the Task to chain like `Problem` and
+  `Summary`: `var fact func(string, string) = task.Fact` and
+  `interface{ Fact(string, string) }` no longer compile.
+- **`evo.Exec(ctx, ExecSpec) (ExecResult, error)`** (breaking): it returned
+  only `error`. Assign or discard the result.
+- **`TaskHandle.Define(fn) *TaskHandle`** (breaking for method values and
+  interfaces): it returned nothing; it now returns the Task so a call can
+  chain, e.g. `task.Define(fn).Wait()`.
+- **An unmanaged-mode `evo.File`/`evo.Files` write keeps the file's
+  permissions**, and a new file gets `0666` less the umask. A content-only
+  patch of a `0755` script no longer leaves it `-rw-rw-rw-`. An injected
+  `Config.FileFS` keeps the v1.0 contract: `WriteAtomic` always receives a
+  real permission (`0666` for an unmanaged create, which `os.WriteFile`
+  masks by the umask), and an unmanaged rewrite now passes the file's
+  existing mode instead of `0666`.
+
+- **`KeepLastLines`, `MirrorToDebug`, and `MirrorToDiagnostics`** now
+  return `CaptureOption` (ZYS-1185). `MaxEvidenceBytes` is `MaxCaptureBytes`.
+
+- **A `Kept` record now concludes `warned` (contract §18).** Any Task that
+  records `Kept(reason)` sets `Conclusion.Warned`, the `--json`
+  `conclusion.warned` field, and the `· warned` band, so a run that kept
+  items it was asked to clean no longer reads as a plain `ready`. A
+  `Skipped` record renders `- skipped N (...)` and never warns.
+
+- **The renderer decides which rows deserve a line (no new API; callers just
+  stop choosing):**
+  - A `Group` with no `Summary` of its own renders no header row in human
+    output; its children render as siblings. A live header stays while work
+    is in flight because its `N/M complete` count is the Group's own
+    progress. A `Sequence` keeps its header. JSON and JSONL keep the Group.
+  - A finished no-op row (`Done`, resolved no-work or already-satisfied, with
+    no Summary, Problem, Warning, Fact, Progress, Action or effect) is hidden
+    from human output when other content is visible, in a Group or, if
+    proven already-satisfied by `Verify`, at the root. Never on a failed,
+    blocked or cancelled run; never in JSON/JSONL.
+  - `[planned]` and `[changed]` ledger rows print in Task declaration order,
+    whatever order the Tasks finished in.
+  - A cancelled run renders `[cancelled] <subject>  by user` (the cause is
+    now `Conclusion.Explanation`, also in JSON) and, only when an Effect
+    committed, `! partial changes were applied before cancellation`. This
+    replaces `! already mutated: ...` on cancelled runs; failed runs keep it.
+    Exit code stays 130.
+
+### Removed
+
+- **BREAKING (ZYS-1182): `TaskHandle.Next`, `TaskHandle.NextCommand`,
+  `Output.Next`, and `Output.NextCommand`** were removed with no aliases. A
+  remedy attaches only as the `evo.Next(action)` / `evo.NextCommand(exe,
+  args...)` option on `Problem`, `Fail`, or `Block`, so it always belongs to
+  the diagnostic it explains. `TaskSnapshot.Actions` no longer carries caller
+  remedies; read `Problems[].Actions` and `Warnings[].Actions`. A remedy with
+  no failure behind it is a warning-severity Problem, which sets
+  `Conclusion().Warned` (exit code stays 0). Confirm's policy hint now rides
+  on its block Problem, so the `evo.run` JSON Problem carries it in
+  `remedies`. MCP review (API-032) rewrites each call site as one edit, or
+  keeps the review open with a placeholder or guidance when the receiver
+  cannot be proven.
+- **`evo.ForSkip`, `evo.OnTask`, `evo.ReasonOption`, `ErrReasonSkipOnly`,
+  and `ErrReasonWrongTask`** were removed (ZYS-1180 freeze). They only
+  guarded how the removed `Kept` verb used a Reason. `evo.Reason(name)`
+  takes only its name. Review rule API-064 flags the old calls.
+- **`TaskHandle.Add/Create/Delete/Push/Remove/Update/Write`, `evo.Affected`,
+  and `evo.MutationOption`** were removed with no aliases (ZYS-950). Opaque
+  mutations use `evo.Effect(ctx, evo.EffectSpec{Verb, Object, Quantity}, fn)`
+  inside `Define`; file state uses `evo.File`. MCP review (API-032) rewrites
+  both removed call shapes; API-042/API-043 now check `evo.Effect` callbacks
+  and `EffectSpec.Object`.
+- **`TaskHandle.Done`** was removed with no alias (ZYS-812). Success resolves
+  through `Define` (the callback returning `nil`); the text `Done(text)`
+  carried is `TaskHandle.Summary(text)`, result metadata that never resolves
+  the Task. MCP review (API-032) rewrites every call site for a 1.1 target.
+- **`TaskHandle.Record`, `RecordLabel`, and `RecordName`** were removed with
+  no record-only replacement (ZYS-812, ZYS-974). A mutation goes through
+  `evo.Effect` (closed `EffectVerb` set), information through `Fact`, a file
+  write through `evo.File`/`evo.Patch`. MCP review (API-061) names the exact
+  replacement for each call shape.
+- **`evo.ID`, `evo.StartPhase`, and `evo.EntityOption`** were removed with
+  no aliases. `Task` is name-only, so no API accepted an `EntityOption`:
+  both constructors built values nothing consumed. Stable identity is
+  `TaskHandle.Key`; the first step is `Doing` chained after `Task`.
+- The `ErrInvalidConfig` misuse hint no longer names Done's removed printf
+  summary; it reads "configure After and Verify before Define, and Define
+  each task once with a non-nil callback". The unresolved-task hint reads
+  "call Define, Fail, Block, or Skipped on this task".
+- **`Evidence` (the capture type), `EvidenceOption`, `EvidenceStream`,
+  `EvidenceStreamCombined`, `EvidenceStreamStdout`, `EvidenceStreamStderr`,
+  and `MaxEvidenceBytes`** were removed with no aliases (ZYS-1185). The
+  replacement is `Capture` / `CaptureOption` / `CaptureStream` /
+  `MaxCaptureBytes`. `TaskEvidence` and `EvidencePhase` stay.
+
+- **`Warn`, `Blockf`, `Failf`, `TaskHandle.Step`, `TaskHandle.Kept`,
+  `Failure.Next`, and `Failure.NextCommand`** were removed with no aliases.
+  Warnings are `Problem(summary, Severity(SeverityWarning))`. Fail and Block
+  are statements. Progress is `Progress(completed, total).Doing(item)`.
+  Policy exclusions are `Skipped(Reason(...))`; kept counts are Fact/Summary.
+
+- **Option constructors and `type Option`** were removed with no aliases
+  (ZYS-1186 freeze). Construction is `Config` fields only: `AlsoWrite` is
+  `io.MultiWriter` on `Stdout`; `To` is `Stdout`; `Diagnostics` is `Stderr`;
+  `ResultStream` is `Result`; `Stdin` is `Stdin`; `Title` is `Title`;
+  `Clock` is `Clock`; `Redact` is `Redactor`; `Terminal` is `Terminal`;
+  `Runner` is `ProcessRunner`; `Plain` is `Plain`; `NoColor` is
+  `Color: ColorNever`; `Strict` is `Strict`; `Width` is `Width`;
+  `VisibilityDelay` is `VisibilityDelay`; `MaxEntities` is `MaxEntities`;
+  `MaxEvents` is `MaxEvents`; `MaxFrameRate` is `MaxFrameRate`; `DryRun` is
+  `DryRun`; `Glyphs` is `Glyphs`; `DataProjection` is `Format: FormatData`;
+  `ExternalProjection` is `Format: FormatExternal`; `DebugLevel` is
+  `Debug.Level`; `DebugAddSource` is `Debug.AddSource`; `DebugHistory` is
+  `Debug.View`; `DebugPane` is `Debug.View = DebugPresentationPane`.
+- **`EncodeJSON`, `EncodeJSONL`, `EncodeEventJSON`, `JSONDocument`,
+  `JSONMessage`, `JSONOutputMeta`, `ConclusionJSON`, `JSONProblem`,
+  `JSONTask`, `JSONProgress`, `JSONCollection`, `JSONChanges`, `JSONPlan`,
+  `JSONEffectRecord`, `JSONAction`, `JSONCommand`, `EventJSON`,
+  `JSONSchemaVersion`, and `EventSchemaVersion`** were removed from the
+  public package (ZYS-1186). Machine output is `WriteJSON` / `FormatJSON` /
+  `FormatJSONL`.
+- **`KeepLastLines`, `MirrorToDebug`, and `MirrorToDiagnostics`** were
+  removed from the public package. `MaxCaptureBytes` remains a
+  `CaptureOption`.
+
 ### Fixed
 
 - A live Group holding more per-item Groups than the terminal has rows
@@ -499,6 +650,12 @@ Released as a release candidate. These entries sat in the 2.0.0 section; they de
   with exit 1. It concluded `[ready]` with exit 0, because the Conclusion
   ignored a container whose derived state was Blocked; a container whose
   children all never started now marks the run partial, as a root Task does.
+- A lone kept or skipped item under a Group's own Task folds into the
+  Group's tally (`✓ branches  2 checked` / `! kept 1 (protected)`)
+  instead of printing as its own success row. A live Group that holds
+  only nested Groups no longer paints `0/0 complete`. Opening a ledger
+  section is O(log N), so one Effect per Task no longer grows
+  quadratically.
 - A header-less Group's row whose name another visible row also shows is
   named by its container path (`g › build`), like a ledger section. Two
   failing `build` rows from two Groups used to print as identical
