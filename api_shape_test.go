@@ -187,7 +187,6 @@ func TestAPI024_ComplexSmallerThanAdHoc(t *testing.T) {
 	}
 	_ = out.close()
 }
-
 func TestAPI001_MinimalItemExample(t *testing.T) {
 	out := initRun(Config{Name: "repo"})
 	defer func() { _ = out.close() }()
