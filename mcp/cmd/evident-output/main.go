@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -29,31 +30,82 @@ func resolvedVersion() string {
 	return buildversion.Resolve(Version, buildversion.PublishedRelease, debug.ReadBuildInfo)
 }
 
+// usageCommand lists the commands; usageOf states how each one is called.
+const usageCommand = "usage: evident-output <adopt|review|preview|explain|contract|version> [args…]"
+
+const (
+	usageAdopt    = "usage: evident-output adopt [--cursor=PATH] [--limit=N] <dir>"
+	usageReview   = "usage: evident-output review <file.go|dir>"
+	usagePreview  = "usage: evident-output preview [--subject=NAME] [--item=NAME] [--state=ok|blocked|failed]"
+	usageExplain  = "usage: evident-output explain [RULE_ID]"
+	usageContract = "usage: evident-output contract [--dir PATH]"
+)
+
+// usageOf states how one command is called, empty for an unknown command.
+func usageOf(name string) string {
+	switch name {
+	case "adopt":
+		return usageAdopt
+	case "review":
+		return usageReview
+	case "preview":
+		return usagePreview
+	case "explain":
+		return usageExplain
+	case "contract":
+		return usageContract
+	case "version":
+		return "usage: evident-output version"
+	}
+	return ""
+}
+
+// printUsage writes every command with the line that states its use.
+func printUsage() {
+	fmt.Fprintln(os.Stdout, usageCommand)
+	for _, name := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
+		fmt.Fprintln(os.Stdout, usageOf(name))
+	}
+}
+
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
+	args := os.Args[1:]
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, usageCommand)
+		os.Exit(2)
+	}
+	name, rest := args[0], args[1:]
+	switch {
+	case name == "--version" || name == "-version":
 		fmt.Printf("evident-output %s\n", resolvedVersion())
 		return
-	}
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: evident-output <adopt|review|preview|explain|contract|version> [args…]")
+	case name == "help" || name == "-h" || name == "--help":
+		printUsage()
+		return
+	case len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help"):
+		if line := usageOf(name); line != "" {
+			fmt.Fprintln(os.Stdout, line)
+			return
+		}
+		fmt.Fprintln(os.Stderr, usageCommand)
 		os.Exit(2)
 	}
 	var err error
-	switch os.Args[1] {
+	switch name {
 	case "version":
 		fmt.Printf("evident-output %s\n", resolvedVersion())
 	case "adopt":
-		err = cmdAdopt(os.Args[2:])
+		err = cmdAdopt(rest)
 	case "review":
-		err = cmdReview(os.Args[2:])
+		err = cmdReview(rest)
 	case "preview":
-		err = cmdPreview(os.Args[2:])
+		err = cmdPreview(rest)
 	case "explain":
-		err = cmdExplain(os.Args[2:])
+		err = cmdExplain(rest)
 	case "contract":
-		err = cmdContract(os.Args[2:])
+		err = cmdContract(rest)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", name)
 		os.Exit(2)
 	}
 	if err != nil {
@@ -72,7 +124,7 @@ func cmdAdopt(args []string) error {
 		case strings.HasPrefix(a, "--limit="):
 			n, err := strconv.Atoi(strings.TrimPrefix(a, "--limit="))
 			if err != nil {
-				return fmt.Errorf("usage: evident-output adopt [--cursor=...] [--limit=N] <dir>")
+				return errors.New(usageAdopt)
 			}
 			opts.Limit = n
 		default:
@@ -80,7 +132,7 @@ func cmdAdopt(args []string) error {
 		}
 	}
 	if dir == "" {
-		return fmt.Errorf("usage: evident-output adopt [--cursor=...] [--limit=N] <dir>")
+		return errors.New(usageAdopt)
 	}
 	page, err := adopt.InventoryPage(dir, opts)
 	if err != nil {
@@ -93,7 +145,7 @@ func cmdAdopt(args []string) error {
 
 func cmdReview(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: evident-output review <file.go|dir>")
+		return errors.New(usageReview)
 	}
 	path := filepath.Clean(args[0])
 	parent, name := os.DirFS(filepath.Dir(path)), filepath.Base(path)
