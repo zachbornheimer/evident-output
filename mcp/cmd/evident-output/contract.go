@@ -1,15 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"io"
 	"os"
 
 	"github.com/zachbornheimer/evident-output/mcp/v2/internal/apisurface"
+	evo "github.com/zachbornheimer/evident-output/v2"
 )
 
-func cmdContract(args []string) error {
+func cmdContract(_ context.Context, _ *evo.Run, args []string) error {
 	dir, err := parseContractDir(args)
 	if err != nil {
 		return err
