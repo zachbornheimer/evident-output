@@ -105,6 +105,7 @@ func runDocument(t *testing.T) map[string]any {
 	}, func(_ context.Context, r *evo.Run) error {
 		g := r.Group("group")
 		g.Task("works").Define(func(context.Context) error { return nil })
+		g.Task("also works").Define(func(context.Context) error { return nil })
 		r.Task("undefined")
 		return nil
 	})

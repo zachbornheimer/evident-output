@@ -24,25 +24,8 @@ func TestPlainFoldsExcludedMembersSettlingAfterGrace(t *testing.T) {
 		Facades: evo.Facades{Stdout: &lockedBuffer{}, Stderr: &stderr, Stdin: strings.NewReader(""), Clock: clock},
 	}
 	slow := make(chan struct{})
-	succeed := func(context.Context) error { return nil }
 	done := make(chan evo.Result, 1)
-	go func() {
-		done <- evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
-			branches := r.Group("branches")
-			branches.Task("feature-fast").Define(succeed)
-			for i := range protected {
-				branches.Task(fmt.Sprintf("feature-protected-%d", i)).Define(func(context.Context) error {
-					<-slow
-					return evo.Exclude(excludedTallyReason)
-				})
-			}
-			branches.Task("feature-slow").Define(func(context.Context) error {
-				<-slow
-				return nil
-			})
-			return nil
-		})
-	}()
+	go func() { done <- evo.Execute(context.Background(), cfg, pruneBranchesRun(protected, slow)) }()
 
 	waitForStderr(t, &stderr, clock, "✓ feature-fast")
 	close(slow)
@@ -71,6 +54,42 @@ func TestPlainFoldsExcludedMembersSettlingAfterGrace(t *testing.T) {
 	}
 }
 
+// pruneBranchesRun declares the streaming prune the fold tests observe: a
+// member that succeeds at once, protected members that Exclude after slow
+// closes, and one that succeeds after it.
+func pruneBranchesRun(protected int, slow <-chan struct{}) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
+		branches := r.Group("branches")
+		branches.Task("feature-fast").Define(func(context.Context) error { return nil })
+		for i := range protected {
+			branches.Task(fmt.Sprintf("feature-protected-%d", i)).Define(func(context.Context) error {
+				<-slow
+				return evo.Exclude(excludedTallyReason)
+			})
+		}
+		branches.Task("feature-slow").Define(func(context.Context) error {
+			<-slow
+			return nil
+		})
+		return nil
+	}
+}
+
+// loneExcludedRun declares the streaming prune the lone-member fold test
+// observes: a member that succeeds at once and one that Excludes after slow
+// closes.
+func loneExcludedRun(slow <-chan struct{}) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
+		branches := r.Group("branches")
+		branches.Task("feature-fast").Define(func(context.Context) error { return nil })
+		branches.Task("feature-protected").Define(func(context.Context) error {
+			<-slow
+			return evo.Exclude(excludedTallyReason)
+		})
+		return nil
+	}
+}
+
 // TestPlainKeepsALoneExcludedMemberSettlingAfterGrace is the other half of
 // the fold: one Excluded item has no tally (the final output keeps its row),
 // so a streamed block writes it as that row, before its closing row.
@@ -83,17 +102,7 @@ func TestPlainKeepsALoneExcludedMemberSettlingAfterGrace(t *testing.T) {
 	}
 	slow := make(chan struct{})
 	done := make(chan evo.Result, 1)
-	go func() {
-		done <- evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
-			branches := r.Group("branches")
-			branches.Task("feature-fast").Define(func(context.Context) error { return nil })
-			branches.Task("feature-protected").Define(func(context.Context) error {
-				<-slow
-				return evo.Exclude(excludedTallyReason)
-			})
-			return nil
-		})
-	}()
+	go func() { done <- evo.Execute(context.Background(), cfg, loneExcludedRun(slow)) }()
 
 	waitForStderr(t, &stderr, clock, "✓ feature-fast")
 	close(slow)

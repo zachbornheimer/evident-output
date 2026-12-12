@@ -1,12 +1,10 @@
-//go:build ignore
-
 package terminal_test
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
-	"time"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
 	"github.com/zachbornheimer/evident-output/v2/internal/terminal"
@@ -16,13 +14,12 @@ func TestANSI_LiveRegionUsesCursorControl(t *testing.T) {
 	var buf bytes.Buffer
 	drv := terminal.NewANSI(&buf, terminal.WithSize(80, 24), terminal.WithInteractive(true))
 
-	out := evo.Init(evo.Config{Terminal: drv, VisibilityDelay: new(time.Duration), Debug: evo.DebugConfig{Level: evo.LevelDebug}})
-	t.Cleanup(func() { _ = out.Close() })
-
-	task := out.Task("work")
-	task.Doing("running")
-	succeed(task, "done")
-	_ = out.Finish()
+	_ = evo.Execute(context.Background(), evo.Config{Facades: evo.Facades{Terminal: drv}}, func(ctx context.Context, r *evo.Run) error {
+		task := r.Task("work")
+		task.Doing("work")
+		succeed(task, "done")
+		return nil
+	})
 
 	s := buf.String()
 	// Must hide cursor, erase/move for live region, and restore cursor on final.

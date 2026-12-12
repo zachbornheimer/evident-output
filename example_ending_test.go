@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
@@ -55,6 +57,12 @@ func ExampleExclude() {
 // A Verb names the kind of change an EffectSpec reports. The set is closed:
 // Create, Update and Delete.
 func ExampleVerb() {
+	dir, cleanup := scratchDir()
+	defer cleanup()
+	branch, staged := filepath.Join(dir, "branch"), filepath.Join(dir, "branch.staged")
+	if err := os.WriteFile(staged, []byte("branch"), 0o600); err != nil {
+		panic(err)
+	}
 	var out bytes.Buffer
 	cfg := quietRun(&out)
 	cfg.DryRun = true
@@ -65,7 +73,12 @@ func ExampleVerb() {
 			verb evo.Verb
 		}{{"create", evo.Create}, {"update", evo.Update}, {"delete", evo.Delete}} {
 			steps.Task(step.name + " branches").Define(func(ctx context.Context) error {
-				return evo.Effect(ctx, evo.EffectSpec{Verb: step.verb, Object: "branch", Quantity: 2}, func(context.Context) error { return nil })
+				return evo.Effect(ctx, evo.EffectSpec{Verb: step.verb, Object: "branch", Quantity: 2}, func(context.Context) error {
+					if step.verb == evo.Delete {
+						return os.RemoveAll(branch)
+					}
+					return os.Rename(staged, branch)
+				})
 			})
 		}
 		return nil
@@ -105,7 +118,7 @@ func ExampleConfirmOption() {
 	detail := evo.Detail("40 branches, 3 unmerged")
 	for _, reply := range []string{"y\n", "n\n"} {
 		yes, _ := ask(reply, "delete 40 branches?", detail)
-		fmt.Printf("%q -> %v\n", reply, yes)
+		os.Stdout.WriteString(fmt.Sprintf("%q -> %v\n", reply, yes))
 	}
 	// Output:
 	// "y\n" -> true
@@ -117,8 +130,8 @@ func ExampleConfirmOption() {
 func ExampleDestructive() {
 	yes, shown := ask("\n", "drop the production table?", evo.Destructive())
 	prompt, _, _ := strings.Cut(shown, "\n")
-	fmt.Println(prompt)
-	fmt.Println("confirmed:", yes)
+	os.Stdout.WriteString(fmt.Sprintln(prompt))
+	os.Stdout.WriteString(fmt.Sprintln("confirmed:", yes))
 	// Output:
 	// ?  drop the production table?  (destructive)  [y/N]
 	// confirmed: false
@@ -132,14 +145,14 @@ func ExampleNonInteractive() {
 	cfg := quietRun(&out)
 	cfg.Facades.Stdin = strings.NewReader("")
 	result := evo.Execute(context.Background(), cfg, func(ctx context.Context, r *evo.Run) error {
-		r.Confirm("delete 40 branches?", evo.NonInteractive("--yes"))
+		r.Confirm("push 40 branches?", evo.NonInteractive("--yes"))
 		return nil
 	})
 	fmt.Println(result.Conclusion.Outcome)
 	fmt.Print(out.String())
 	// Output:
 	// refused
-	// ⊘ delete 40 branches?  no terminal to answer
+	// ⊘ push 40 branches?  no terminal to answer
 	//
 	// [refused]  demo
 	// →  demo --yes

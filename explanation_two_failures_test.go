@@ -25,18 +25,7 @@ func TestExplanationWithTwoFailuresIsDeterministic(t *testing.T) {
 			var stdout, stderr lockedBuffer
 			cfg := evo.Config{Name: "explanation", Output: mode, MaxConcurrency: twoFailuresCeiling, Facades: evo.Facades{Stdout: &stdout, Stderr: &stderr}}
 			fastEnded := make(chan struct{})
-			res := evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
-				r.Task("slow").Define(func(context.Context) error {
-					<-fastEnded
-					awaitText(t, func() string { return stdout.String() + stderr.String() }, "fast failed")
-					return evo.Fail("slow failed")
-				})
-				r.Task("fast").Define(func(context.Context) error {
-					defer close(fastEnded)
-					return evo.Fail("fast failed")
-				})
-				return nil
-			})
+			res := evo.Execute(context.Background(), cfg, twoFailures(t, fastEnded, &stdout, &stderr))
 
 			got := res.Conclusion.Explanation
 			if got != "fast failed" {
@@ -51,6 +40,24 @@ func TestExplanationWithTwoFailuresIsDeterministic(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// twoFailures declares "slow" first, which waits for fastEnded before it
+// fails, and "fast", which closes fastEnded as it fails, so "fast" settles
+// first whatever the declaration order.
+func twoFailures(t *testing.T, fastEnded chan struct{}, stdout, stderr *lockedBuffer) func(context.Context, *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
+		r.Task("slow").Define(func(context.Context) error {
+			<-fastEnded
+			awaitText(t, func() string { return stdout.String() + stderr.String() }, "fast failed")
+			return evo.Fail("slow failed")
+		})
+		r.Task("fast").Define(func(context.Context) error {
+			defer close(fastEnded)
+			return evo.Fail("fast failed")
+		})
+		return nil
 	}
 }
 

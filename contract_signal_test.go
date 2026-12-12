@@ -27,10 +27,16 @@ const (
 	signalPoll        = 10 * time.Millisecond
 )
 
-// signalChild is a program under test: Main with a body that declares one
-// long Task and returns at once, so the signal arrives while Evo drains it.
-func signalChild(marker string, opts ...evo.DefineOption) int {
-	return evo.Main(evo.Config{}, func(_ context.Context, r *evo.Run) error {
+// runAsSignalChild is a program under test: when this process is the child a
+// signal test started, it runs Main with a body that declares one long Task
+// and returns at once, so the signal arrives while Evo drains it, and exits
+// with the code Main derived. Otherwise it returns.
+func runAsSignalChild(opts ...evo.DefineOption) {
+	if os.Getenv(signalChildEnv) == "" {
+		return
+	}
+	marker := os.Getenv(signalMarkerEnv)
+	os.Exit(evo.Main(evo.Config{}, func(_ context.Context, r *evo.Run) error {
 		r.Task("long").Define(func(ctx context.Context) error {
 			if err := os.WriteFile(marker, nil, 0o600); err != nil {
 				return err
@@ -43,22 +49,14 @@ func signalChild(marker string, opts ...evo.DefineOption) int {
 			}
 		}, opts...)
 		return nil
-	})
-}
-
-// runAsSignalChild runs program and exits when this process is the child a
-// signal test started; otherwise it returns.
-func runAsSignalChild(program func(marker string) int) {
-	if os.Getenv(signalChildEnv) != "" {
-		os.Exit(program(os.Getenv(signalMarkerEnv)))
-	}
+	}))
 }
 
 // TestSignalDuringDrainExits130 pins CONTRACT.md §1: Main honours SIGINT and
 // SIGTERM until the run has finished, including while declared work runs
 // after the body returned, and exits 130.
 func TestSignalDuringDrainExits130(t *testing.T) {
-	runAsSignalChild(func(marker string) int { return signalChild(marker) })
+	runAsSignalChild()
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		for _, mode := range []string{"human", "plain", "json", "jsonl"} {
 			t.Run(sig.String()+"/"+mode, func(t *testing.T) {
@@ -72,7 +70,7 @@ func TestSignalDuringDrainExits130(t *testing.T) {
 // named in CleanStop ends that Task Succeeded, so the run exits 0, while a
 // signal it does not name still cancels the run with exit 130.
 func TestCleanStop_SignalEndsTheTaskSucceeded(t *testing.T) {
-	runAsSignalChild(func(marker string) int { return signalChild(marker, evo.CleanStop(os.Interrupt)) })
+	runAsSignalChild(evo.CleanStop(os.Interrupt))
 	for _, tc := range []struct {
 		sig  syscall.Signal
 		want int

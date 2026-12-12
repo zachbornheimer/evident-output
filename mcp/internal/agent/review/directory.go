@@ -10,7 +10,8 @@ import (
 
 // GoDirectory walks dir for Go source and merges per-file GoSource findings.
 // Tests are included (review of evo usage in tests is valid). vendor/,
-// testdata/, dot-directories, and generated files are skipped.
+// testdata/, dot-directories, generated files, and any directory carrying an
+// ignoreMarker file are skipped.
 func GoDirectory(dir string) (Result, error) {
 	return GoDirectoryAt(dir, "")
 }
@@ -27,7 +28,7 @@ func GoDirectoryAt(dir, desiredVersion string) (Result, error) {
 			return fmt.Errorf("walk %s: %w", path, err)
 		}
 		if d.IsDir() {
-			return skipUnreviewed(d)
+			return skipUnreviewed(path, d)
 		}
 		if !strings.HasSuffix(path, ".go") {
 			return nil
@@ -53,10 +54,20 @@ func GoDirectoryAt(dir, desiredVersion string) (Result, error) {
 	return dialect.Stamp(newResult(all)), nil
 }
 
-func skipUnreviewed(d os.DirEntry) error {
+// ignoreMarker is the file whose presence takes a directory and its whole
+// subtree out of review scope. It is for a corpus whose text this repository
+// does not author — a doc fence synced into a fixture, a frozen dialect
+// sample — where linting the copy reports on the document, not on code. The
+// owning test reviews each current-dialect member directly.
+const ignoreMarker = ".evoreviewignore"
+
+func skipUnreviewed(path string, d os.DirEntry) error {
 	skip := d.Name() == "vendor" || d.Name() == "testdata" ||
 		(d.Name() != "." && strings.HasPrefix(d.Name(), "."))
 	if skip {
+		return filepath.SkipDir
+	}
+	if _, err := os.Stat(filepath.Join(path, ignoreMarker)); err == nil {
 		return filepath.SkipDir
 	}
 	return nil

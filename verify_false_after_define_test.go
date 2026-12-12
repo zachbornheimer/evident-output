@@ -2,6 +2,8 @@ package evo_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -22,12 +24,17 @@ func TestVerifyFalseAfterSuccessfulDefineFails(t *testing.T) {
 	for _, output := range contractOutputs {
 		t.Run(outputName[output], func(t *testing.T) {
 			defineRan := false
+			dir := t.TempDir()
+			converged, work := filepath.Join(dir, "converged"), filepath.Join(dir, "work")
 			run := executeContract(context.Background(), t, evo.Config{Name: "verify", Output: output}, func(_ context.Context, r *evo.Run) error {
 				r.Task(unsatisfiedVerifyTaskName).
-					Verify(func(context.Context) (bool, error) { return false, nil }).
-					Define(func(context.Context) error {
+					Verify(func(context.Context) (bool, error) {
+						_, err := os.Stat(converged)
+						return err == nil, nil
+					}).
+					Define(func(ctx context.Context) error {
 						defineRan = true
-						return nil
+						return evo.File(ctx, evo.FileSpec{Path: work, Contents: []byte("work")})
 					})
 				return nil
 			})

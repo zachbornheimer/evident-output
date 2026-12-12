@@ -33,7 +33,7 @@ func stopperRun(t *testing.T, built bool, ending stopperEnding, output evo.Outpu
 		func(_ context.Context, r *evo.Run) error {
 			// Every root name is declared before gate can end, so the
 			// name column is as wide on every run.
-			gate, report := r.Task("gate"), r.Task("report")
+			gate := r.Task("gate")
 			work := r.Group("work")
 			work.After(gate)
 			if built {
@@ -41,7 +41,7 @@ func stopperRun(t *testing.T, built bool, ending stopperEnding, output evo.Outpu
 			} else {
 				work.Task("w1").Define(ok)
 			}
-			report.After(work).Define(ok)
+			r.Task("report").After(work).Define(ok)
 			gate.Define(func(context.Context) error { return ending.verb() })
 			return nil
 		})

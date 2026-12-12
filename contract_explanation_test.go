@@ -112,13 +112,15 @@ func assertWireExplanation(t *testing.T, what string, wire any, want string) {
 // its ending, never with the Problem it recorded first.
 func TestExplanationNamesTheEndingNotTheFirstProblem(t *testing.T) {
 	const ending, nit = "lint failed", "style nit"
+	// lintRun is the one run each Output mode re-renders: its Task records a
+	// non-fatal Problem and then fails with the ending.
+	lintRun := func(_ context.Context, r *evo.Run) error {
+		r.Task("lint").Define(func(context.Context) error { return evo.Fail(ending) }).Problem(nit)
+		return nil
+	}
 	for _, mode := range contractOutputs {
 		t.Run(outputName[mode], func(t *testing.T) {
-			run := executeContract(context.Background(), t, evo.Config{Name: "explanation", Output: mode},
-				func(_ context.Context, r *evo.Run) error {
-					r.Task("lint").Define(func(context.Context) error { return evo.Fail(ending) }).Problem(nit)
-					return nil
-				})
+			run := executeContract(context.Background(), t, evo.Config{Name: "explanation", Output: mode}, lintRun)
 			got := run.Result.Conclusion.Explanation
 			if got != ending {
 				t.Fatalf("Conclusion.Explanation = %q, want the ending %q", got, ending)
