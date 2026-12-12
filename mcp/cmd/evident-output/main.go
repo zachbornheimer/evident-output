@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,11 +61,30 @@ func usageOf(name string) string {
 	return ""
 }
 
-// printUsage writes every command with the line that states its use.
-func printUsage() {
-	fmt.Fprintln(os.Stdout, usageCommand)
-	for _, name := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
-		fmt.Fprintln(os.Stdout, usageOf(name))
+// printUsage writes the line that states one command's use, or every command's
+// line when name is empty or unknown.
+func printUsage(w io.Writer, name string) error {
+	if line := usageOf(name); name != "" && line != "" {
+		_, err := fmt.Fprintln(w, line)
+		return err
+	}
+	if _, err := fmt.Fprintln(w, usageCommand); err != nil {
+		return err
+	}
+	for _, command := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
+		if _, err := fmt.Fprintln(w, usageOf(command)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// printUsageOrExit writes the requested help and reports a failed write as the
+// command's own failure.
+func printUsageOrExit(name string) {
+	if err := printUsage(os.Stdout, name); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -80,15 +100,11 @@ func main() {
 		fmt.Printf("evident-output %s\n", resolvedVersion())
 		return
 	case name == "help" || name == "-h" || name == "--help":
-		printUsage()
+		printUsageOrExit("")
 		return
 	case len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help"):
-		if line := usageOf(name); line != "" {
-			fmt.Fprintln(os.Stdout, line)
-			return
-		}
-		fmt.Fprintln(os.Stderr, usageCommand)
-		os.Exit(2)
+		printUsageOrExit(name)
+		return
 	}
 	var err error
 	switch name {
