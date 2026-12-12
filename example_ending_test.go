@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
@@ -118,7 +119,7 @@ func ExampleConfirmOption() {
 	detail := evo.Detail("40 branches, 3 unmerged")
 	for _, reply := range []string{"y\n", "n\n"} {
 		yes, _ := ask(reply, "delete 40 branches?", detail)
-		os.Stdout.WriteString(fmt.Sprintf("%q -> %v\n", reply, yes))
+		_, _ = os.Stdout.WriteString(strconv.Quote(reply) + " -> " + strconv.FormatBool(yes) + "\n")
 	}
 	// Output:
 	// "y\n" -> true
@@ -130,8 +131,8 @@ func ExampleConfirmOption() {
 func ExampleDestructive() {
 	yes, shown := ask("\n", "drop the production table?", evo.Destructive())
 	prompt, _, _ := strings.Cut(shown, "\n")
-	os.Stdout.WriteString(fmt.Sprintln(prompt))
-	os.Stdout.WriteString(fmt.Sprintln("confirmed:", yes))
+	_, _ = os.Stdout.WriteString(prompt + "\n")
+	_, _ = os.Stdout.WriteString("confirmed: " + strconv.FormatBool(yes) + "\n")
 	// Output:
 	// ?  drop the production table?  (destructive)  [y/N]
 	// confirmed: false

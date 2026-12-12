@@ -4,11 +4,11 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"runtime"
+	"strconv"
 )
 
 func main() {
-	_, _ = os.Stdout.WriteString(fmt.Sprintln(runtime.NumGoroutine()))
+	_, _ = os.Stdout.WriteString(strconv.Itoa(runtime.NumGoroutine()) + "\n")
 }
