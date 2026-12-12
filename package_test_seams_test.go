@@ -236,8 +236,6 @@ type (
 
 	attachment = record.Attachment
 
-	capture = record.Capture
-
 	// Fingerprint observes one Basis input's current content identity
 	// (spec §11.1). Implementations must not mutate the world.
 	fingerprint = freshness.Fingerprint
