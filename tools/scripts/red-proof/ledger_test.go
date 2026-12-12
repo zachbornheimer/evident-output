@@ -88,6 +88,27 @@ func TestLedgerRevertPatchesExist(t *testing.T) {
 // A patch re-introduces the fix commit's bug; one that reaches a file the fix
 // never touched is no longer that bug. The commit object may be missing from a
 // bare archive, and then the check says so rather than passing silently.
+func TestParseLedgerReadsAMove(t *testing.T) {
+	text := "entries:\n  - commit: abcdef1\n    patch: patches/a.patch\n    moved:\n      - from: report.go\n        to: result.go\n    tests:\n      - pkg: .\n        name: TestOne\n"
+	ledger, err := ParseLedger(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Move{{From: "report.go", To: "result.go"}}
+	if len(ledger.Entries) != 1 || !slices.Equal(ledger.Entries[0].Moves, want) {
+		t.Fatalf("moves = %+v, want %+v", ledger.Entries[0].Moves, want)
+	}
+}
+
+// A move naming one side only reads as a declaration while leaving the patch's
+// file undeclared, so the ledger rejects it rather than accept it silently.
+func TestParseLedgerRejectsAHalfMove(t *testing.T) {
+	text := "entries:\n  - commit: abcdef1\n    patch: patches/a.patch\n    moved:\n      - from: report.go\n    tests:\n      - pkg: .\n        name: TestOne\n"
+	_, err := ParseLedger(text)
+	if err == nil || !strings.Contains(err.Error(), "move") {
+		t.Fatalf("err = %v, want a move error", err)
+	}
+}
 func TestLedgerPatchTouchesOnlyTheFixCommitsFiles(t *testing.T) {
 	text, err := readFile("ledger.yaml")
 	if err != nil {
@@ -115,7 +136,7 @@ func TestLedgerPatchTouchesOnlyTheFixCommitsFiles(t *testing.T) {
 			if len(patched) == 0 {
 				t.Fatalf("%s patches no file", e.Patch)
 			}
-			outside, err := outsideFixFollowingMoves(repo, patch, fixFiles)
+			outside, err := outsideFixFollowingMoves(repo, patch, fixFiles, e.Moves)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -40,16 +40,20 @@ func TestPatchScopeFollowsCodeMovedOutOfAFixFile(t *testing.T) {
 	cases := map[string]struct {
 		patch  []byte
 		origin string
+		moves  []Move
 		want   []string
 	}{
-		"moved lines":   {patch, "report.go", nil},
-		"foreign lines": {patch, "other.go", []string{"result.go"}},
-		"added only":    {addOnly, "report.go", []string{"result.go"}},
-		"test file":     {testPatch, "report.go", []string{"result_test.go"}},
+		"moved lines":   {patch, "report.go", nil, nil},
+		"foreign lines": {patch, "other.go", nil, []string{"result.go"}},
+		"declared move": {patch, "other.go", []Move{{From: "report.go", To: "result.go"}}, nil},
+		"move from a file the fix did not change": {patch, "other.go", []Move{{From: "other.go", To: "result.go"}}, []string{"result.go"}},
+		"declared move to a test file":            {testPatch, "other.go", []Move{{From: "report.go", To: "result_test.go"}}, []string{"result_test.go"}},
+		"added only":                              {addOnly, "report.go", nil, []string{"result.go"}},
+		"test file":                               {testPatch, "report.go", nil, []string{"result_test.go"}},
 	}
 	for label, c := range cases {
 		git := fakeGit{head: "a\nb\nctx\nold\nctx\n", origins: map[string]string{"result.go": c.origin, "result_test.go": c.origin}}
-		got, err := outsideFixFollowingMoves(git, c.patch, fix)
+		got, err := outsideFixFollowingMoves(git, c.patch, fix, c.moves)
 		if err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: outside = %v (err %v), want %v", label, got, err, c.want)
 		}
