@@ -122,6 +122,34 @@ func TestCLI_AdoptPrintsPagedJSON(t *testing.T) {
 	}
 }
 
+func TestCLI_HelpStatesHowToCallEveryCommand(t *testing.T) {
+	bin := buildCLI(t)
+	for _, args := range [][]string{{"help"}, {"--help"}, {"-h"}} {
+		out, err := exec.Command(bin, args...).Output()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		for _, command := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
+			if !strings.Contains(string(out), command) {
+				t.Fatalf("%v: help does not name %s:\n%s", args, command, out)
+			}
+		}
+	}
+	for command, want := range map[string]string{
+		"review":   "evident-output review",
+		"contract": "evident-output contract",
+		"preview":  "evident-output preview",
+	} {
+		out, err := exec.Command(bin, command, "--help").Output()
+		if err != nil {
+			t.Fatalf("%s --help: %v\n%s", command, err, out)
+		}
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("%s --help does not state its use:\n%s", command, out)
+		}
+	}
+}
+
 func buildCLI(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
