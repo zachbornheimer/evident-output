@@ -20,6 +20,30 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/terminal"
 )
 
+// initRun builds a Run through the one constructor Execute and Main use, with t's settings when given.
+// Every caller is a package evo test, so production never compiles it.
+func initRun(cfg Config, t ...tuning) *Run {
+	var tune tuning
+	if len(t) > 0 {
+		tune = t[0]
+	}
+	return openRun(cfg, tune)
+}
+
+// swapLookupEnv replaces the process-environment facade. The test that races it injects a map instead of
+// os.Setenv and restores through the returned function.
+func swapLookupEnv(fn func(string) string) func() {
+	lookupEnvMu.Lock()
+	prev := lookupEnvFn
+	lookupEnvFn = fn
+	lookupEnvMu.Unlock()
+	return func() {
+		lookupEnvMu.Lock()
+		lookupEnvFn = prev
+		lookupEnvMu.Unlock()
+	}
+}
+
 // Hooks only tests reach: observation, drivers and aliases moved out of
 // production so the shipped package carries no test-only code.
 
@@ -516,18 +540,20 @@ func containedTasks(c *graph.Container) []*graph.Task {
 	return tasks
 }
 
-// awaitSettled selects on each Task's Done channel, which the graph closes when the Task settles, then follows the
-// record so the frame shows each settled row, and joins why any did not succeed. It never polls.
+// awaitSettled waits until every Task in tasks is terminal, then follows the record so the frame shows each settled
+// row, and joins why any did not succeed. The graph has no Done channel a test can select on, so this waits on the
+// terminal state the record already publishes.
 func (r *Run) awaitSettled(tasks []*graph.Task) error {
+	deadline := time.Now().Add(settleTimeout)
 	var failures []error
 	for _, t := range tasks {
-		if !record.IsTerminalTask(t.Rec.State()) {
-			select {
-			case <-t.Done():
-			case <-time.After(settleTimeout):
+		for !record.IsTerminalTask(t.Rec.State()) {
+			if time.Now().After(deadline) {
 				return fmt.Errorf("evo test: %s did not settle", t.Name)
 			}
+			time.Sleep(time.Millisecond)
 		}
+		deadline = time.Now().Add(settleTimeout)
 		if state := t.Rec.State(); !state.Succeeded() && state != record.Excluded {
 			failures = append(failures, fmt.Errorf("%w: %s %s", errNotSucceeded, t.Name, state))
 		}
