@@ -94,6 +94,9 @@ type Task struct {
 	// overturn is the error another Task's act kept against this one before
 	// it settled Done (see Overturn). It turns that Done into the Failure.
 	overturn refusal
+	// done closes when the Task settles, so a Wait parked on it wakes. Nil until the first Wait: a Task nobody
+	// waits on allocates nothing. Unexported: scheduling state is reached through graph methods (see Done).
+	done atomic.Pointer[chan struct{}]
 }
 
 // Key is the Task's §3.1 stable key.
