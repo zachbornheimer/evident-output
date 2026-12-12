@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
@@ -85,7 +86,7 @@ func ExampleClock() {
 	var source evo.Clock = clock
 	start := source.Now()
 	clock.Advance(90 * time.Second)
-	os.Stdout.WriteString(fmt.Sprintln(source.Now().Sub(start)))
+	_, _ = os.Stdout.WriteString(source.Now().Sub(start).String() + "\n")
 	// Output:
 	// 1m30s
 }
@@ -111,7 +112,7 @@ func ExampleProcess() {
 	runner.Script("/usr/bin/tool", testkit.ScriptedProcess{ExitCode: 3})
 	var process evo.Process = runner
 	code, err := process.Run(context.Background(), []string{"/usr/bin/tool", "--check"}, "", nil, io.Discard, io.Discard)
-	os.Stdout.WriteString(fmt.Sprintln(code, err))
+	_, _ = os.Stdout.WriteString(strconv.Itoa(code) + " " + fmt.Sprint(err) + "\n")
 	// Output:
 	// 3 <nil>
 }
@@ -124,7 +125,7 @@ func ExampleFS() {
 	path := filepath.Join(dir, "notes.txt")
 	_ = files.WriteAtomic(path, []byte("hello"), 0o644)
 	contents, _ := files.ReadFile(path)
-	os.Stdout.WriteString(fmt.Sprintln(string(contents)))
+	_, _ = os.Stdout.WriteString(string(contents) + "\n")
 	// Output:
 	// hello
 }
