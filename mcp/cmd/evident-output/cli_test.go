@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,14 +12,153 @@ import (
 	"testing"
 )
 
-func TestCLI_ReviewPreviewExplainParity(t *testing.T) {
-	bin := buildCLI(t)
-	dir := t.TempDir()
-	src := filepath.Join(dir, "bad.go")
-	code := `package p
+// The CLI's exit statuses, named once for every test that asserts one.
+const (
+	exitClean    = 0
+	exitFindings = 1
+)
+
+// evoModule is the module whose dialect the review fixtures are written in.
+const evoModule = "github.com/zachbornheimer/evident-output/v2"
+
+// adoptFixture is the repository-relative pre-adoption tree the adopt page is
+// asserted against.
+const adoptFixture = "mcp/internal/agent/adopt/testdata/mixed"
+
+type reviewPage struct {
+	Findings []json.RawMessage `json:"findings"`
+}
+
+type previewPage struct {
+	Profiles []json.RawMessage `json:"profiles"`
+}
+
+type explainPage struct {
+	ID string `json:"id"`
+}
+
+// cliBin is the CLI built once in TestMain; every test runs that binary.
+var cliBin string
+
+// TestMain builds the CLI once so the tests exercise the real process without
+// rebuilding it per test.
+func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+func runTests(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "evident-output-cli")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "evident-output tests: temp dir:", err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	cliBin = filepath.Join(dir, "evident-output")
+	if out, err := buildCLI(); err != nil {
+		fmt.Fprintf(os.Stderr, "evident-output tests: build: %v\n%s", err, out)
+		return 1
+	}
+	return m.Run()
+}
+
+func buildCLI() ([]byte, error) {
+	build := exec.Command("go", "build", "-buildvcs=false", "-o", cliBin, ".")
+	build.Dir = "."
+	return build.CombinedOutput()
+}
+
+// cliResult is one run of the CLI: both streams kept separate, and its exit
+// status.
+type cliResult struct {
+	stdout string
+	stderr string
+	exit   int
+}
+
+func runCLI(t *testing.T, args ...string) cliResult {
+	t.Helper()
+	cmd := exec.Command(cliBin, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	result := cliResult{stdout: stdout.String(), stderr: stderr.String()}
+	if err == nil {
+		return result
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("run %v: %v", args, err)
+	}
+	result.exit = exit.ExitCode()
+	return result
+}
+
+func requireExit(t *testing.T, got cliResult, want int) {
+	t.Helper()
+	if got.exit != want {
+		t.Fatalf("exit = %d, want %d\nstdout: %s\nstderr: %s", got.exit, want, got.stdout, got.stderr)
+	}
+}
+
+func requireStdout(t *testing.T, got cliResult, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(got.stdout, w) {
+			t.Errorf("stdout does not name %s:\n%s", w, got.stdout)
+		}
+	}
+}
+
+func decodeJSON[T any](t *testing.T, got cliResult) T {
+	t.Helper()
+	var page T
+	if err := json.Unmarshal([]byte(got.stdout), &page); err != nil {
+		t.Fatalf("decode stdout: %v\nstdout: %s\nstderr: %s", err, got.stdout, got.stderr)
+	}
+	return page
+}
+
+func jsonString(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		t.Fatalf("decode json string %s: %v", raw, err)
+	}
+	return value
+}
+
+func writeFixture(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// moduleRoot is the repository root; this package sits three levels below it.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatalf("locate module root: %v", err)
+	}
+	return root
+}
+
+func fixturePath(t *testing.T, slashPath string) string {
+	t.Helper()
+	return filepath.Join(moduleRoot(t), filepath.FromSlash(slashPath))
+}
+
+func badGoSource() string {
+	return fmt.Sprintf(`package p
 import (
   "fmt"
-  evo "github.com/zachbornheimer/evident-output/v2"
+  evo %q
 )
 func f() {
   out := evo.Init(evo.Config{})
@@ -24,180 +166,124 @@ func f() {
   t.Start()
   fmt.Printf("hi")
 }
-`
-	if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
-		t.Fatal(err)
-	}
+`, evoModule)
+}
 
-	// review
-	out, err := exec.Command(bin, "review", src).CombinedOutput()
-	// exit 1 when findings require recheck is OK
-	if !strings.Contains(string(out), "STREAM-003") {
-		t.Fatalf("review: %v\n%s", err, out)
-	}
-	var rev map[string]any
-	// stdout-only JSON: CombinedOutput mixes stderr; re-run capturing stdout
-	cmd := exec.Command(bin, "review", src)
-	stdout, _ := cmd.Output()
-	if err := json.Unmarshal(stdout, &rev); err != nil {
-		// may have failed exit; still try unmarshal stdout
-		if len(stdout) == 0 {
-			t.Fatalf("no stdout from review: %v", err)
-		}
-	}
-	if rev != nil {
-		if _, ok := rev["findings"]; !ok {
-			t.Fatalf("review json missing findings: %v", rev)
-		}
-	}
+func warnGoSource(name string) string {
+	return fmt.Sprintf(`package p
 
-	// preview
-	pout, err := exec.Command(bin, "preview", "--state=blocked", "--subject=demo").Output()
-	if err != nil {
-		t.Fatalf("preview: %v", err)
-	}
-	if !strings.Contains(string(pout), "profiles") {
-		t.Fatalf("preview: %s", pout)
-	}
+import evo %q
 
-	// explain
-	eout, err := exec.Command(bin, "explain", "STREAM-003").Output()
-	if err != nil {
-		t.Fatalf("explain: %v %s", err, eout)
+func f(task *evo.TaskHandle) { task.Warn(%q) }
+`, evoModule, name)
+}
+
+func TestCLI_ReviewFileReportsFindingsOnStdout(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "bad.go")
+	writeFixture(t, src, badGoSource())
+
+	got := runCLI(t, "review", src)
+	requireExit(t, got, exitFindings)
+
+	if page := decodeJSON[reviewPage](t, got); len(page.Findings) == 0 {
+		t.Fatalf("review page has no findings:\n%s", got.stdout)
 	}
-	if !strings.Contains(string(eout), "STREAM-003") {
-		t.Fatalf("explain: %s", eout)
+	requireStdout(t, got, "STREAM-003")
+	if got.stderr != "" {
+		t.Fatalf("review wrote findings to stderr:\n%s", got.stderr)
 	}
 }
 
 func TestCLI_ReviewDirectoryMergesFiles(t *testing.T) {
-	bin := buildCLI(t)
 	dir := t.TempDir()
-	a := `package a
-import evo "github.com/zachbornheimer/evident-output/v2"
-func f(task *evo.TaskHandle) { task.Warn("a") }
-`
-	b := `package b
-import evo "github.com/zachbornheimer/evident-output/v2"
-func f(task *evo.TaskHandle) { task.Warn("b") }
-`
-	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte(a), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "b.go"), []byte(b), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(bin, "review", dir)
-	stdout, _ := cmd.Output()
-	if !strings.Contains(string(stdout), "API-032") {
-		t.Fatalf("review dir missing API-032: %s", stdout)
-	}
-	if !strings.Contains(string(stdout), "a.go") || !strings.Contains(string(stdout), "b.go") {
-		t.Fatalf("review dir must merge both files: %s", stdout)
-	}
+	writeFixture(t, filepath.Join(dir, "a.go"), warnGoSource("a"))
+	writeFixture(t, filepath.Join(dir, "b.go"), warnGoSource("b"))
+
+	got := runCLI(t, "review", dir)
+	requireExit(t, got, exitFindings)
+	requireStdout(t, got, "API-032", "a.go", "b.go")
 }
 
-func TestCLI_AdoptPrintsPagedJSON(t *testing.T) {
-	bin := buildCLI(t)
-	mixed := filepath.Join("..", "..", "internal", "agent", "adopt", "testdata", "mixed")
-	out, err := exec.Command(bin, "adopt", mixed).Output()
-	if err != nil {
-		t.Fatalf("adopt: %v\n%s", err, out)
-	}
-	var page map[string]any
-	if err := json.Unmarshal(out, &page); err != nil {
-		t.Fatalf("adopt json: %v\n%s", err, out)
-	}
+func TestCLI_AdoptReportsMixedFindingsAsAPage(t *testing.T) {
+	got := runCLI(t, "adopt", fixturePath(t, adoptFixture))
+	requireExit(t, got, exitClean)
+
+	page := decodeJSON[map[string]json.RawMessage](t, got)
 	for _, key := range []string{"findings", "rung", "remaining", "next_cursor", "next_action"} {
 		if _, ok := page[key]; !ok {
-			t.Errorf("adopt json missing %s: %s", key, out)
+			t.Errorf("adopt page is missing %s:\n%s", key, got.stdout)
 		}
 	}
-	if page["next_action"] == "clean" {
-		t.Fatalf("mixed fixture is not clean: %s", out)
+	if next := jsonString(t, page["next_action"]); next == "clean" {
+		t.Fatalf("adopt of the mixed fixture reports next_action = %q:\n%s", next, got.stdout)
 	}
-	raw, _ := json.Marshal(page["findings"])
-	if !strings.Contains(string(raw), "log.Fatal") && !strings.Contains(string(raw), "fmt.Printf") {
-		t.Fatalf("adopt findings missing mixed patterns: %s", out)
+	// Page one carries the Main rung's pattern; the fixture's other patterns
+	// come on the later pages that remaining and next_cursor announce.
+	if !strings.Contains(string(page["findings"]), "log.Fatal") {
+		t.Errorf("adopt findings do not name log.Fatal:\n%s", page["findings"])
 	}
 }
 
-func TestCLI_HelpStatesHowToCallEveryCommand(t *testing.T) {
-	bin := buildCLI(t)
+func TestCLI_HelpNamesEveryCommand(t *testing.T) {
+	helpCommands := []string{"adopt", "review", "preview", "explain", "contract", "version"}
 	for _, args := range [][]string{{"help"}, {"--help"}, {"-h"}} {
-		out, err := exec.Command(bin, args...).Output()
-		if err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, out)
-		}
-		for _, command := range []string{"adopt", "review", "preview", "explain", "contract", "version"} {
-			if !strings.Contains(string(out), command) {
-				t.Fatalf("%v: help does not name %s:\n%s", args, command, out)
-			}
-		}
-	}
-	for command, want := range map[string]string{
-		"review":   "evident-output review",
-		"contract": "evident-output contract",
-		"preview":  "evident-output preview",
-	} {
-		out, err := exec.Command(bin, command, "--help").Output()
-		if err != nil {
-			t.Fatalf("%s --help: %v\n%s", command, err, out)
-		}
-		if !strings.Contains(string(out), want) {
-			t.Fatalf("%s --help does not state its use:\n%s", command, out)
-		}
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			got := runCLI(t, args...)
+			requireExit(t, got, exitClean)
+			requireStdout(t, got, helpCommands...)
+		})
 	}
 }
 
-func buildCLI(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "evident-output")
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-o", bin, ".")
-	cmd.Dir = "."
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+func TestCLI_CommandHelpStatesItsUse(t *testing.T) {
+	for _, command := range []string{"review", "contract", "preview"} {
+		t.Run(command, func(t *testing.T) {
+			got := runCLI(t, command, "--help")
+			requireExit(t, got, exitClean)
+			requireStdout(t, got, "evident-output "+command)
+		})
 	}
-	return bin
+}
+
+func TestCLI_PreviewRendersEveryEndingAsSuccess(t *testing.T) {
+	for _, state := range []string{"ok", "blocked", "failed"} {
+		t.Run(state, func(t *testing.T) {
+			got := runCLI(t, "preview", "--state="+state, "--subject=demo")
+			requireExit(t, got, exitClean)
+			if page := decodeJSON[previewPage](t, got); len(page.Profiles) == 0 {
+				t.Fatalf("preview --state=%s page has no profiles:\n%s", state, got.stdout)
+			}
+		})
+	}
+}
+
+func TestCLI_ExplainRulePrintsRule(t *testing.T) {
+	got := runCLI(t, "explain", "STREAM-003")
+	requireExit(t, got, exitClean)
+	if page := decodeJSON[explainPage](t, got); page.ID != "STREAM-003" {
+		t.Fatalf("explain page id = %q, want STREAM-003:\n%s", page.ID, got.stdout)
+	}
 }
 
 func TestCLI_ContractMatchesModuleRoot(t *testing.T) {
-	bin := buildCLI(t)
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(bin, "contract", "--dir", root).CombinedOutput()
-	if err != nil {
-		t.Fatalf("contract: %v\n%s", err, out)
+	got := runCLI(t, "contract", "--dir", moduleRoot(t))
+	requireExit(t, got, exitClean)
+	if got.stdout != "" || got.stderr != "" {
+		t.Fatalf("contract of the module root is not silent:\nstdout: %s\nstderr: %s", got.stdout, got.stderr)
 	}
 }
 
-func TestCLI_ContractReportsLabeledMismatches(t *testing.T) {
-	bin := buildCLI(t)
+func TestCLI_ContractReportsLabeledMismatchesOnStderr(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "testdata"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	src := "package p\n\ntype OnlyType struct{}\n"
-	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "testdata", "api_golden.txt"), []byte("type Other\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "testdata", "api_required.txt"), []byte("File\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(bin, "contract", "--dir", dir).CombinedOutput()
-	if err == nil {
-		t.Fatalf("want exit 1, got success:\n%s", out)
-	}
-	got := string(out)
+	writeFixture(t, filepath.Join(dir, "p.go"), "package p\n\ntype OnlyType struct{}\n")
+	writeFixture(t, filepath.Join(dir, "testdata", "api_golden.txt"), "type Other\n")
+	writeFixture(t, filepath.Join(dir, "testdata", "api_required.txt"), "File\n")
+
+	got := runCLI(t, "contract", "--dir", dir)
+	requireExit(t, got, exitFindings)
 	for _, want := range []string{"extra:", "missing:", "required-missing:", "File"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("contract output missing %q:\n%s", want, got)
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("contract stderr does not label %q:\n%s", want, got.stderr)
 		}
 	}
 }
