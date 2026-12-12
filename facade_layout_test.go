@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -35,17 +36,25 @@ func isDefinedStruct(spec *ast.TypeSpec) bool {
 
 func rootTypeSpecs(t *testing.T) []*ast.TypeSpec {
 	t.Helper()
-	set := token.NewFileSet()
-	pkgs, err := parser.ParseDir(set, moduleRoot(t), rootNonTestGo, 0)
+	root := moduleRoot(t)
+	entries, err := os.ReadDir(root)
 	if err != nil {
-		t.Fatalf("parse package evo: %v", err)
+		t.Fatalf("read package evo: %v", err)
 	}
-	pkg := pkgs["evo"]
-	if pkg == nil {
-		t.Fatal("parsed tree has no package evo")
-	}
+	set := token.NewFileSet()
 	var specs []*ast.TypeSpec
-	for _, file := range pkg.Files {
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			t.Fatalf("stat %s: %v", entry.Name(), err)
+		}
+		if !rootNonTestGo(info) {
+			continue
+		}
+		file, err := parser.ParseFile(set, filepath.Join(root, entry.Name()), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", entry.Name(), err)
+		}
 		specs = append(specs, typeSpecsIn(file)...)
 	}
 	return specs
