@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -31,9 +30,6 @@ func resolvedVersion() string {
 	return buildversion.Resolve(Version, buildversion.PublishedRelease, debug.ReadBuildInfo)
 }
 
-// usageCommand lists every command; each command's line is stated by its table entry.
-var usageCommand = "usage: evident-output <" + strings.Join(commandNames(), "|") + "> [args…]"
-
 const (
 	usageAdopt    = "usage: evident-output adopt [--cursor=PATH] [--limit=N] <dir>"
 	usageReview   = "usage: evident-output review <file.go|dir>"
@@ -43,19 +39,20 @@ const (
 	usageVersion  = "usage: evident-output version"
 )
 
-// errResultReported marks a command that already wrote its own result, so run
-// ends with the failure status without printing anything more.
+// errResultReported marks a command that already wrote its own result, so the
+// run ends refused without printing anything more.
 var errResultReported = errors.New("evident-output: result already reported")
 
 // command is one subcommand: its name, the line stating its use, and the
-// operation it runs. A command returns an error instead of exiting.
+// operation it runs against the live run. A command returns an error instead of
+// ending the run, so the run's Conclusion — and the process exit code Evo
+// derives from it — stays the one owner of the status.
 type command struct {
 	name  string
 	usage string
-	run   func(args []string) error
+	run   func(ctx context.Context, r *evo.Run, args []string) error
 }
 
-// commands lists every subcommand in help order.
 var commands = []command{
 	{"adopt", usageAdopt, cmdAdopt},
 	{"review", usageReview, cmdReview},
@@ -65,16 +62,6 @@ var commands = []command{
 	{"version", usageVersion, cmdVersion},
 }
 
-// commandNames lists the subcommand names in help order.
-func commandNames() []string {
-	names := make([]string, len(commands))
-	for i, c := range commands {
-		names[i] = c.name
-	}
-	return names
-}
-
-// commandNamed finds the subcommand called name.
 func commandNamed(name string) (command, bool) {
 	for _, c := range commands {
 		if c.name == name {
@@ -84,31 +71,41 @@ func commandNamed(name string) (command, bool) {
 	return command{}, false
 }
 
-// usageOf states how one command is called, empty for an unknown command.
-func usageOf(name string) string {
-	c, ok := commandNamed(name)
-	if !ok {
-		return ""
+// usageSummary states the whole surface on one line.
+func usageSummary() string {
+	names := make([]string, 0, len(commands))
+	for _, c := range commands {
+		names = append(names, c.name)
 	}
-	return c.usage
+	return "usage: evident-output <" + strings.Join(names, "|") + "> [args…]"
 }
 
-// printUsage writes the line that states one command's use, or every command's
-// line when name is empty or unknown.
-func printUsage(w io.Writer, name string) error {
-	if line := usageOf(name); name != "" && line != "" {
-		_, err := fmt.Fprintln(w, line)
-		return err
+// usageText states one command's line, or every line when name is unknown.
+func usageText(name string) string {
+	var b strings.Builder
+	if c, ok := commandNamed(name); ok {
+		fmt.Fprintln(&b, c.usage)
+		return b.String()
 	}
-	if _, err := fmt.Fprintln(w, usageCommand); err != nil {
-		return err
-	}
+	fmt.Fprintln(&b, usageSummary())
 	for _, c := range commands {
-		if _, err := fmt.Fprintln(w, c.usage); err != nil {
-			return err
-		}
+		fmt.Fprintln(&b, c.usage)
 	}
-	return nil
+	return b.String()
+}
+
+// versionLine is the one version line, for the flag path and the version
+// command alike.
+func versionLine() string {
+	return "evident-output " + resolvedVersion() + "\n"
+}
+
+// writeText writes the CLI's human text to the run's own stdout payload. Evo's
+// decorated presentation is not part of this program's output, so the payload is
+// where the CLI's own text belongs.
+func writeText(r *evo.Run, text string) error {
+	_, err := fmt.Fprint(r.ResultWriter(), text)
+	return err
 }
 
 // writeJSON writes v as an indented JSON document, the framing every
@@ -119,53 +116,66 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-// report writes err, when there is one, to stderr and returns the failure
-// status the process should exit with.
-func report(err error) int {
-	if err != nil {
+// report maps a command's result to the run's ending: nil succeeds; the reported
+// sentinel already wrote its verdict, so the run is refused without printing; any
+// other error is printed to stderr and refuses the run.
+func report(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errResultReported):
+		return evo.Refuse("result already reported")
+	default:
 		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return evo.Refuse(err.Error())
 	}
-	return 0
 }
 
-// run maps args to a command and its result to the process exit status. It is
-// the only owner of that status; no command exits the process itself.
-func run(args []string) int {
+// run maps the process arguments to a command and its result to the run's
+// ending: a missing or unknown command fails (exit 2), anything a command
+// reports refuses (exit 1), and a help or version line succeeds (exit 0).
+func run(ctx context.Context, r *evo.Run) error {
+	args := os.Args[1:]
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, usageCommand)
-		return 2
+		fmt.Fprintln(os.Stderr, usageSummary())
+		return evo.Fail(usageSummary())
 	}
 	name, rest := args[0], args[1:]
 	switch {
 	case name == "--version" || name == "-version":
-		fmt.Printf("evident-output %s\n", resolvedVersion())
-		return 0
+		return writeText(r, versionLine())
 	case name == "help" || name == "-h" || name == "--help":
-		return report(printUsage(os.Stdout, ""))
+		return writeText(r, usageText(""))
 	case len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help"):
-		return report(printUsage(os.Stdout, name))
+		return writeText(r, usageText(name))
 	}
 	c, ok := commandNamed(name)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", name)
-		return 2
+		return evo.Fail(usageSummary())
 	}
-	err := c.run(rest)
-	if errors.Is(err, errResultReported) {
-		return 1
-	}
-	return report(err)
+	return report(c.run(ctx, r, rest))
 }
 
-func main() { os.Exit(run(os.Args[1:])) }
-
-func cmdVersion([]string) error {
-	fmt.Printf("evident-output %s\n", resolvedVersion())
-	return nil
+// main runs the CLI as an Evo program: Evo owns the run and derives the process
+// exit code (0 succeeded, 1 refused, 2 failed) that os.Exit reports. The CLI
+// writes its machine pages to the run's stdout payload and its diagnostics to
+// stderr; Evo's own decorated presentation is not part of this program's output,
+// so the run's presentation sink is unused.
+func main() {
+	cfg := evo.Config{
+		Name:    "evident-output",
+		Output:  evo.Plain,
+		Facades: evo.Facades{Stderr: io.Discard},
+	}
+	os.Exit(evo.Main(cfg, run))
 }
 
-func cmdAdopt(args []string) error {
+func cmdVersion(_ context.Context, r *evo.Run, _ []string) error {
+	return writeText(r, versionLine())
+}
+
+func cmdAdopt(_ context.Context, r *evo.Run, args []string) error {
 	flags := flag.NewFlagSet("adopt", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	cursor := flags.String("cursor", "", "resume from the cursor a previous page returned")
@@ -180,16 +190,15 @@ func cmdAdopt(args []string) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(os.Stdout, page)
+	return writeJSON(r.ResultWriter(), page)
 }
 
-func cmdReview(args []string) error {
+func cmdReview(_ context.Context, r *evo.Run, args []string) error {
 	if len(args) < 1 {
 		return errors.New(usageReview)
 	}
 	path := filepath.Clean(args[0])
-	parent, name := os.DirFS(filepath.Dir(path)), filepath.Base(path)
-	info, err := fs.Stat(parent, name)
+	info, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
@@ -200,13 +209,13 @@ func cmdReview(args []string) error {
 			return err
 		}
 	} else {
-		raw, err := fs.ReadFile(parent, name)
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		res = review.GoSource(name, string(raw))
+		res = review.GoSource(filepath.Base(path), string(raw))
 	}
-	if err := writeJSON(os.Stdout, res); err != nil {
+	if err := writeJSON(r.ResultWriter(), res); err != nil {
 		return err
 	}
 	if res.RecheckRequired {
@@ -215,7 +224,7 @@ func cmdReview(args []string) error {
 	return nil
 }
 
-func cmdPreview(args []string) error {
+func cmdPreview(_ context.Context, r *evo.Run, args []string) error {
 	flags := flag.NewFlagSet("preview", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	subject := flags.String("subject", "demo", "subject the preview names")
@@ -227,39 +236,48 @@ func cmdPreview(args []string) error {
 	if flags.NArg() != 0 {
 		return errors.New(usagePreview)
 	}
-	var buf bytes.Buffer
+	rendered, err := renderPreview(*subject, *item, *state)
+	if err != nil {
+		return err
+	}
+	profiles := preview.DefaultProfiles(rendered)
+	return writeJSON(r.ResultWriter(), map[string]any{"profiles": profiles})
+}
+
+// renderPreview renders the sample run whose profiles the preview page reports.
+func renderPreview(subject, item, state string) (string, error) {
+	var out bytes.Buffer
 	res := evo.Execute(context.Background(), evo.Config{
-		Name:    *subject,
+		Name:    subject,
 		Output:  evo.Plain,
-		Facades: evo.Facades{Stdout: &buf},
-	}, func(ctx context.Context, r *evo.Run) error {
-		it := r.Task(*item)
-		switch *state {
+		Facades: evo.Facades{Stdout: &out},
+	}, func(_ context.Context, sample *evo.Run) error {
+		task := sample.Task(item)
+		switch state {
 		case "blocked":
-			it.Define(func(context.Context) error { return evo.Refuse("blocked for preview") })
+			task.Define(func(context.Context) error { return evo.Refuse("blocked for preview") })
 		case "failed":
-			it.Define(func(context.Context) error { return evo.Fail("failed for preview") })
+			task.Define(func(context.Context) error { return evo.Fail("failed for preview") })
 		default:
-			it.Define(func(context.Context) error { return nil })
+			task.Define(func(context.Context) error { return nil })
 		}
 		return nil
 	})
 	if res.Err != nil {
-		return res.Err
+		return "", res.Err
 	}
-	profiles := preview.DefaultProfiles(buf.String())
-	return writeJSON(os.Stdout, map[string]any{"profiles": profiles})
+	return out.String(), nil
 }
 
-func cmdExplain(args []string) error {
+func cmdExplain(_ context.Context, r *evo.Run, args []string) error {
 	if len(args) < 1 {
-		return writeJSON(os.Stdout, map[string]any{"guides": catalog.All()})
+		return writeJSON(r.ResultWriter(), map[string]any{"guides": catalog.All()})
 	}
-	if r, ok := rules.Explain(args[0]); ok {
-		return writeJSON(os.Stdout, r)
+	if rule, ok := rules.Explain(args[0]); ok {
+		return writeJSON(r.ResultWriter(), rule)
 	}
-	if r, ok := rules.RetiredRuleByID(args[0]); ok {
-		return writeJSON(os.Stdout, map[string]any{"retired": r})
+	if retired, ok := rules.RetiredRuleByID(args[0]); ok {
+		return writeJSON(r.ResultWriter(), map[string]any{"retired": retired})
 	}
 	return fmt.Errorf("unknown rule %q", args[0])
 }
