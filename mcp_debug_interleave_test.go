@@ -14,7 +14,7 @@ import (
 // the preview package is outside the root module's reach.
 func TestMCP025_DebugInterleavesWithItem(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Name: "demo", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Name: "demo", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	succeed(out.Task("status"))
 	out.debugForTest("index ok")
 	_ = out.finish()

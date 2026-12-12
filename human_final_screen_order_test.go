@@ -193,7 +193,7 @@ func TestHumanFinalScreenOrderMatchesPlain(t *testing.T) {
 			if !c.realClock {
 				facades.Clock = testkit.NewClock()
 			}
-			out := initRun(Config{MaxConcurrency: finalScreenOrderCeiling, Facades: facades},
+			out := openRun(Config{MaxConcurrency: finalScreenOrderCeiling, Facades: facades},
 				tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 			c.declare(out)
 			_ = out.close()
@@ -260,7 +260,7 @@ func TestHumanFinalScreenMatchesPlainDurableOrder(t *testing.T) {
 			plain, _ := runPlain(t, Config{}, c.declare)
 
 			screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.Height(24), testkit.NoColor())
-			out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}},
+			out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}},
 				tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 			c.declare(out)
 			_ = out.close()

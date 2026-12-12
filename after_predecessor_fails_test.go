@@ -16,7 +16,7 @@ const waitOutcomeTimeout = 2 * time.Second
 
 func newAfterFailTestOutput(t *testing.T, maxConcurrency int) *Run {
 	t.Helper()
-	out := initRun(Config{MaxConcurrency: maxConcurrency, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	out := openRun(Config{MaxConcurrency: maxConcurrency, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	return out
 }

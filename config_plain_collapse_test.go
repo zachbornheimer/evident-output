@@ -13,7 +13,7 @@ import (
 // unified field) is most of the proof; it also checks the behavior holds.
 func TestConfig_Plain_DisablesLiveFrames(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 
 	succeed(out.Task("build"))
 	if err := out.finish(); err != nil {

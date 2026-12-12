@@ -49,11 +49,11 @@ func ExampleFileFS() {
 	// directory (spec §11.3) — without it, File's default manifest
 	// path is derived from the real machine cache dir and can
 	// contend with any other concurrently running File caller.
-	out := initRun(Config{
+	out := openRun(Config{
 		Output:  Plain,
 		State:   State{Dir: dir},
 		Facades: Facades{FS: fsys, Stdout: io.Discard, Stderr: io.Discard},
-	})
+	}, tuning{})
 	agent := out.Task("write config")
 	agent.Define(func(ctx context.Context) error {
 		return File(ctx, FileSpec{Path: path, Contents: []byte(`{"ok":true}`)})

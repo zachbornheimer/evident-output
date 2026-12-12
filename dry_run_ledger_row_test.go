@@ -21,7 +21,7 @@ func TestDryRunLedgerRowAlignsAndNamesTheChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "probe", DryRun: true, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "probe", DryRun: true, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	clean := out.Group("clean caches")

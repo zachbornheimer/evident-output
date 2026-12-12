@@ -6,13 +6,16 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
+	"github.com/zachbornheimer/evident-output/v2/internal/record"
 )
 
 // problemSubjectRun is one Task that records count Problems, each On("job").
 func problemSubjectRun(t *testing.T, count int) (human string, doc map[string]any) {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "warn", Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "warn", Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	task := out.Task("check jobs")
 	task.Define(func(context.Context) error {
 		for range count {
@@ -22,8 +25,8 @@ func problemSubjectRun(t *testing.T, count int) (human string, doc map[string]an
 	})
 	_ = out.finish()
 	var js bytes.Buffer
-	if err := writeJSON(&js, Result{Conclusion: out.conclusion()}); err != nil {
-		t.Fatalf("WriteJSON: %v", err)
+	if err := wire.WriteRun(&js, record.Result{Conclusion: asRecordConclusion(out.conclusion())}); err != nil {
+		t.Fatalf("WriteRun: %v", err)
 	}
 	_ = out.close()
 	if err := json.Unmarshal(js.Bytes(), &doc); err != nil {

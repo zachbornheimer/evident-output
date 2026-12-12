@@ -23,7 +23,7 @@ import (
 func TestWireSchema_RenderedDocumentValidates(t *testing.T) {
 	schema := strictRunSchema(t)
 
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	succeed(out.Task("working tree"))
 	out.Task("branches").Problem("2 branches need attention")
 	seq := out.Sequence("cleanup")
@@ -48,7 +48,7 @@ func TestWireSchema_RichProblemStaysWithinPublishedRunSchema(t *testing.T) {
 	fsys := testkit.NewFileFS()
 	fsys.FailChmod(path, errors.New("operation not permitted"))
 
-	out := initRun(Config{State: State{Dir: dir}, Facades: Facades{Stderr: io.Discard, FS: fsys}})
+	out := openRun(Config{State: State{Dir: dir}, Facades: Facades{Stderr: io.Discard, FS: fsys}}, tuning{})
 	out.Task("write launch agent").Define(func(ctx context.Context) error {
 		return File(ctx, FileSpec{Path: path, Contents: []byte("x"), Mode: 0o644})
 	})

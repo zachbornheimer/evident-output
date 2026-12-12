@@ -30,7 +30,7 @@ type partialResult struct {
 func partialRun(t *testing.T, output Output, fn func(context.Context) error) partialResult {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "prune", Output: output, Facades: readFrom(output, &buf)}, tuning{color: colorNever})
+	out := openRun(Config{Name: "prune", Output: output, Facades: readFrom(output, &buf)}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	var effectErr error
 	task := out.Task("refs")

@@ -13,7 +13,7 @@ import (
 func TestTaskFact_RendersInlineDimNoBang(t *testing.T) {
 	var buf bytes.Buffer
 	// CONTRACT §8: a Task Fact hides until Verbose; this block is the verbose view.
-	out := initRun(Config{Verbose: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Verbose: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 
 	scan := out.Task("remote-tracking")
 	scan.Fact("stale", "1")
@@ -35,7 +35,7 @@ func TestTaskFact_RendersInlineDimNoBang(t *testing.T) {
 // not resolve the task, so a subsequent Done still succeeds (mirrors
 // Task.Warn's non-terminal contract).
 func TestTaskFact_NeverResolvesTask(t *testing.T) {
-	out := initRun(Config{}, tuning{color: colorNever})
+	out := openRun(Config{}, tuning{color: colorNever})
 	task := out.Task("t")
 	task.Fact("language", "go")
 	succeed(task)
@@ -52,7 +52,7 @@ func TestTaskFact_NeverResolvesTask(t *testing.T) {
 // as a fire-and-forget durable dim line, distinct from any task.
 func TestOutputFact_RendersDurableDimLine(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 
 	out.Fact("language", "go")
 

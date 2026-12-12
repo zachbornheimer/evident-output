@@ -67,7 +67,7 @@ func resolvedRows(transcript string) string {
 func renderSubject(t *testing.T, groupName, childName, summary string) string {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	group := out.Group(groupName)
 	succeed(group.Task(childName).Doing("classifying tips"), "146 tips")
 	if summary != "" {

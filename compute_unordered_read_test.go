@@ -84,7 +84,7 @@ type runMode struct {
 
 func assertUnorderedGetBeforeSettleUnwinds(t *testing.T, mode runMode) {
 	t.Helper()
-	out := initRun(mode.cfg, mode.tune)
+	out := openRun(mode.cfg, mode.tune)
 	defer func() { _ = out.close() }()
 	release := make(chan struct{})
 	producer := Compute(out.Group("producers").Task("make"), func(context.Context) (int, error) {
@@ -106,7 +106,7 @@ func assertUnorderedGetBeforeSettleUnwinds(t *testing.T, mode runMode) {
 // callback proved settledness, not order, so Get still fails.
 func assertUnorderedGetAfterSettleUnwinds(t *testing.T, mode runMode) {
 	t.Helper()
-	out := initRun(mode.cfg, mode.tune)
+	out := openRun(mode.cfg, mode.tune)
 	defer func() { _ = out.close() }()
 	made := out.Group("producers").Task("make")
 	producer := Compute(made, func(context.Context) (int, error) { return 1, nil })

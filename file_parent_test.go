@@ -15,7 +15,7 @@ func fileParentRun(t *testing.T, dir string, dryRun bool) (string, error) {
 	t.Helper()
 	t.Chdir(dir)
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "site", DryRun: dryRun, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "site", DryRun: dryRun, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	out.Task("write page").Define(func(ctx context.Context) error {
 		return File(ctx, FileSpec{Path: "out/a.html", Contents: []byte("<p>hi</p>")})

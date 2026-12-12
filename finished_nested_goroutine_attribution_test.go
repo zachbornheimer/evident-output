@@ -21,7 +21,7 @@ type nestedOutcome struct {
 // is refused (CONTRACT.md section 7).
 func runFinishedNested(t *testing.T, ceiling int) nestedOutcome {
 	t.Helper()
-	out := initRun(Config{MaxConcurrency: ceiling, Output: Plain, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{MaxConcurrency: ceiling, Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	defer func() { _ = out.close() }()
 	made := out.Group("producers").Task("make")
 	producer := Compute(made, func(context.Context) (int, error) { return 7, nil })

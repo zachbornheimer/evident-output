@@ -11,11 +11,11 @@ func TestProblemSanitize_ItemAndTaskDetailIdentical(t *testing.T) {
 	const payload = "\x1b[31mFAKE OK\x1b[0m secret"
 	var itemBuf, taskBuf bytes.Buffer
 
-	itemOut := initRun(Config{Name: "i", Facades: Facades{Stdout: &itemBuf, Stderr: &itemBuf}})
+	itemOut := openRun(Config{Name: "i", Facades: Facades{Stdout: &itemBuf, Stderr: &itemBuf}}, tuning{})
 	itemOut.Task("gate").fail("failed", Detail(payload), On("subj"))
 	_ = itemOut.finish()
 
-	taskOut := initRun(Config{Name: "t", Facades: Facades{Stdout: &taskBuf, Stderr: &taskBuf}})
+	taskOut := openRun(Config{Name: "t", Facades: Facades{Stdout: &taskBuf, Stderr: &taskBuf}}, tuning{})
 	taskOut.Task("work").fail("failed", Detail(payload), On("subj"))
 	_ = taskOut.finish()
 

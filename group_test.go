@@ -10,7 +10,7 @@ import (
 // independent (worker-pool fan-out), so two Running siblings there is a
 // supported pattern, not misuse.
 func TestGroup_ConcurrentIndependentChildrenAreNotMisuse(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	jobs := out.Group("dependencies")

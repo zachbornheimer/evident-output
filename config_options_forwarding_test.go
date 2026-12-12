@@ -11,7 +11,7 @@ import (
 // with explicit Options got [changed] rows instead of [planned].
 func TestInit_OptionsPath_HonorsDryRun(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 
 	out.Task("cleanup").Define(effectOf(Delete, "stale local branch", 2))
 	_ = out.finish()

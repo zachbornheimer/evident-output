@@ -38,7 +38,7 @@ func TestConfirmAsksWhenStdinIsATerminalInEveryOutput(t *testing.T) {
 	for name, output := range map[string]Output{"Human": Human, "Plain": Plain, "JSON": JSON, "JSONL": JSONL} {
 		t.Run(name, func(t *testing.T) {
 			cfg := Config{Output: output, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Stdin: typedTerminal(t, "y\n")}}
-			out := initRun(cfg, tuning{color: colorNever})
+			out := openRun(cfg, tuning{color: colorNever})
 
 			if !out.Confirm("proceed?") {
 				t.Fatalf("Confirm(Output %s) with a terminal on stdin answering y = false, want true: it did not ask", name)
@@ -57,7 +57,7 @@ func TestConfirmWithoutATerminalRefusesWithNoTerminalToAnswer(t *testing.T) {
 	for name, output := range map[string]Output{"Human": Human, "Plain": Plain, "JSON": JSON, "JSONL": JSONL} {
 		t.Run(name, func(t *testing.T) {
 			cfg := Config{Output: output, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Stdin: bytes.NewBufferString("y\n")}}
-			out := initRun(cfg, tuning{color: colorNever})
+			out := openRun(cfg, tuning{color: colorNever})
 
 			if out.Confirm("proceed?") {
 				t.Fatalf("Confirm(Output %s) with no terminal on stdin = true, want false", name)
@@ -84,7 +84,7 @@ func TestConfirmTreatsANullDeviceAsNoTerminal(t *testing.T) {
 	t.Cleanup(func() { _ = null.Close() })
 	var stderr bytes.Buffer
 	cfg := Config{Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &stderr, Stdin: null}}
-	out := initRun(cfg, tuning{color: colorNever})
+	out := openRun(cfg, tuning{color: colorNever})
 
 	if out.Confirm("proceed?") {
 		t.Fatal("Confirm with /dev/null on stdin = true, want false")

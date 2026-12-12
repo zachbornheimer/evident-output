@@ -12,7 +12,7 @@ import (
 
 func TestWriter_SplitsOnLF_AcrossWrites(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	task := out.Task("push")
 	w := task.Writer()
 
@@ -35,7 +35,7 @@ func TestWriter_SplitsOnLF_AcrossWrites(t *testing.T) {
 
 func TestWriter_UnterminatedWriteBecomesDoing(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("build")
 	w := task.Writer()
@@ -50,7 +50,7 @@ func TestWriter_UnterminatedWriteBecomesDoing(t *testing.T) {
 
 func TestWriter_CRDelimitsProgressFrames(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	task := out.Task("download")
 	w := task.Writer()
 
@@ -70,7 +70,7 @@ func TestWriter_CRDelimitsProgressFrames(t *testing.T) {
 
 func TestWriter_BlankLinesIgnored(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	task := out.Task("sync")
 	w := task.Writer()
 
@@ -89,7 +89,7 @@ func TestWriter_BlankLinesIgnored(t *testing.T) {
 
 func TestWriter_BytesLandInCapture_DetailTailAfterFail(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("push")
 	w := task.Writer()
 
@@ -115,7 +115,7 @@ func TestWriter_BytesLandInCapture_DetailTailAfterFail(t *testing.T) {
 // fragment flushes as a phase line on its own.
 func TestWriter_UnboundedPendingFragmentIsCapped(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	task := out.Task("build")
 	w := task.Writer()
 
@@ -144,7 +144,7 @@ func TestWriter_UnboundedPendingFragmentIsCapped(t *testing.T) {
 
 func TestWriter_SanitizesHostileLines(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("push")
 	w := task.Writer()
 
@@ -182,7 +182,7 @@ func countPhaseChanged(events []recEvent) int {
 // updates both.
 func TestWriter_IdenticalLiveOnlyPhaseIsNoOp(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("push").startForTest()
@@ -195,7 +195,11 @@ func TestWriter_IdenticalLiveOnlyPhaseIsNoOp(t *testing.T) {
 		t.Fatalf("phase after first write = %q", got)
 	}
 	framesAfterFirst := screen.LiveFrameCount()
-	eventsAfterFirst := countPhaseChanged(out.events())
+	out.mu.Lock()
+	out.followRecordLocked()
+	journal := out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
+	eventsAfterFirst := countPhaseChanged(journal)
 	if framesAfterFirst < 1 {
 		t.Fatal("expected at least one live frame after first Writer line")
 	}
@@ -209,7 +213,11 @@ func TestWriter_IdenticalLiveOnlyPhaseIsNoOp(t *testing.T) {
 	if got := screen.LiveFrameCount(); got != framesAfterFirst {
 		t.Fatalf("identical Writer phase re-painted: LiveFrameCount %d → %d", framesAfterFirst, got)
 	}
-	if got := countPhaseChanged(out.events()); got != eventsAfterFirst {
+	out.mu.Lock()
+	out.followRecordLocked()
+	journal = out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
+	if got := countPhaseChanged(journal); got != eventsAfterFirst {
 		t.Fatalf("identical Writer phase re-emitted task.phase_changed: %d → %d", eventsAfterFirst, got)
 	}
 
@@ -222,7 +230,11 @@ func TestWriter_IdenticalLiveOnlyPhaseIsNoOp(t *testing.T) {
 	if got := screen.LiveFrameCount(); got <= framesAfterFirst {
 		t.Fatalf("different Writer phase did not paint: LiveFrameCount stayed %d", got)
 	}
-	if got := countPhaseChanged(out.events()); got <= eventsAfterFirst {
+	out.mu.Lock()
+	out.followRecordLocked()
+	journal = out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
+	if got := countPhaseChanged(journal); got <= eventsAfterFirst {
 		t.Fatalf("different Writer phase did not emit task.phase_changed: still %d", got)
 	}
 }

@@ -17,7 +17,7 @@ func nonTTYConfig(title string, buf *bytes.Buffer) Config {
 // block under the fail row, not a single joined line with newlines collapsed.
 func TestPlain_MultiLineDetailPreservedAsBlock(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	// Multi-line detail matching a gofmt-style diff (the zq pilot shape).
@@ -51,7 +51,7 @@ func TestPlain_MultiLineDetailPreservedAsBlock(t *testing.T) {
 // present, the └─ block is the tail only — not "summary     detail".
 func TestPlain_FailDetailDoesNotEchoSummary(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	summary := "gofmt check exited 1"
@@ -90,7 +90,7 @@ func TestPlain_FailDetailDoesNotEchoSummary(t *testing.T) {
 // appear above the task row.
 func TestPlain_StandaloneTaskBeforeTrailingPrintf(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("zq", &buf))
+	out := openRun(nonTTYConfig("zq", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("gofmt check")
@@ -127,7 +127,7 @@ func TestPlain_StandaloneTaskBeforeTrailingPrintf(t *testing.T) {
 // already-streamed content.
 func TestPlain_MixedPrintfThenTaskStillDeterministic(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.printf("starting checks\n")

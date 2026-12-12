@@ -17,7 +17,7 @@ import (
 // no nested container, collapses into that Task's single row.
 func TestContainerVisibility_CollapsesLoneSameNameTask(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	g := out.Group("same")
 	succeed(g.Task("same"))
 	if err := out.finish(); err != nil {
@@ -36,7 +36,7 @@ func TestContainerVisibility_CollapsesLoneSameNameTask(t *testing.T) {
 // nested Group's content renders indented beneath it.
 func TestContainerVisibility_KeepsHeaderOfGroupWithoutOwnInformation(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	outer := out.Group("outer")
 	inner := outer.Group("inner")
 	succeed(inner.Task("inner"))

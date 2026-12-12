@@ -12,7 +12,7 @@ import (
 func quietOutput(cfg Config) *Run {
 	cfg.Output = Plain
 	cfg.Facades.Stdout, cfg.Facades.Stderr = io.Discard, io.Discard
-	return initRun(cfg)
+	return openRun(cfg, tuning{})
 }
 
 // TestRejectedDeclaration_DefineRecordsMisuse: Define on a rejected handle

@@ -79,7 +79,7 @@ func (c *heartbeatFakeClock) Advance(d time.Duration) {
 func TestPlainHeartbeat_SilentRunningTaskEmitsEvery30s(t *testing.T) {
 	clock := newHeartbeatFakeClock()
 	var buf strings.Builder
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("generate schema").startForTest()
@@ -119,7 +119,7 @@ func TestPlainHeartbeat_SilentRunningTaskEmitsEvery30s(t *testing.T) {
 func TestPlainHeartbeat_RealMilestoneDefersIt(t *testing.T) {
 	clock := newHeartbeatFakeClock()
 	var buf strings.Builder
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("install dependencies").startForTest()
@@ -145,7 +145,7 @@ func TestPlainHeartbeat_InteractiveLiveNeverEmitsOne(t *testing.T) {
 	clock := newHeartbeatFakeClock()
 	var stdout, stderr nopFlushWriter
 	defer markWriterAsCharDevice(&stdout)()
-	out := initRun(Config{Name: "demo", Facades: Facades{Stdout: &stderr, Stderr: &stdout, Clock: clock}}, tuning{visibilityDelay: delay(0)})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stdout: &stderr, Stderr: &stdout, Clock: clock}}, tuning{visibilityDelay: delay(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("scan")
@@ -165,7 +165,7 @@ func TestPlain_DoingWritesNoDurableLinePerCall(t *testing.T) {
 	const items = 1000
 	clock := newHeartbeatFakeClock()
 	var buf strings.Builder
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("copy").startForTest()
@@ -194,7 +194,7 @@ func TestPlain_DoingAloneWritesTheFirstCallThenThins(t *testing.T) {
 	const items = 1000
 	clock := newHeartbeatFakeClock()
 	var buf strings.Builder
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("copy").startForTest()

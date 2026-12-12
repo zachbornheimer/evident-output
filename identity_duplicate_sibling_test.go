@@ -14,7 +14,7 @@ import (
 // manifest reconciliation cannot tolerate (a merged identity could later
 // report a false "already satisfied").
 func TestOutputTask_SameNameIsDuplicateSibling(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	first := out.Task("gate.ready")

@@ -12,7 +12,7 @@ import (
 // finish and no next step tells the caller to add a Define callback to a Task that already has its work.
 func TestComputeVerifyMisuseRowsAreAccurate(t *testing.T) {
 	var human bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &human}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &human}}, tuning{color: colorNever})
 	defer func() { _ = out.close() }()
 	made := out.Task("c").Verify(func(context.Context) (bool, error) { return false, nil })
 	Compute(made, func(context.Context) (int, error) { return 1, nil })

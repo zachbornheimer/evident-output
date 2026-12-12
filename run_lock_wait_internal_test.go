@@ -38,7 +38,7 @@ func waitForLockWaiter(t *testing.T) {
 func TestRun_SignalStopsARunQueuedOnTheStateLock(t *testing.T) {
 	state, files := t.TempDir(), t.TempDir()
 
-	holder := initRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	holder := openRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	held, release := make(chan struct{}), make(chan struct{})
 	holderDone := make(chan struct{})
 	go func() {
@@ -57,7 +57,7 @@ func TestRun_SignalStopsARunQueuedOnTheStateLock(t *testing.T) {
 	defer func() { close(release); <-holderDone }()
 
 	interrupt := sendOneSignal(t)
-	queued := initRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	queued := openRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	code := make(chan int, 1)
 	go func() {
 		code <- queued.run(context.Background(), func(ctx context.Context, r *Run) error {
@@ -87,13 +87,13 @@ func TestRun_SignalStopsARunQueuedOnTheStateLock(t *testing.T) {
 // forever.
 func TestManifestFor_AfterCloseReleasesTheStateLock(t *testing.T) {
 	state := t.TempDir()
-	closed := initRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	closed := openRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	_ = closed.close()
 	if store, err := closed.freshness.Store(context.Background()); store != nil || !errors.Is(err, errClosed) {
 		t.Fatalf("manifestFor after Close = (%v, %v), want (nil, ErrClosed)", store, err)
 	}
 
-	next := initRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	next := openRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	defer func() { _ = next.close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), interruptBudget)
 	defer cancel()

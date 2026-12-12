@@ -41,7 +41,7 @@ func TestVerifiedAttributeRowsReadAsVerification(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			var buf bytes.Buffer
-			out := initRun(Config{Output: Plain, Verbose: true, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
+			out := openRun(Config{Output: Plain, Verbose: true, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
 			t.Cleanup(func() { _ = out.close() })
 			tc.place(out).Define(func(ctx context.Context) error {
 				return File(ctx, FileSpec{Path: "written.md", Contents: []byte("hi"), Mode: 0o644})
@@ -64,7 +64,7 @@ func TestVerifiedAttributeRowsReadAsVerification(t *testing.T) {
 		t.Chdir(dir)
 		spec, fsys := newFailedChmodFile(t, dir, displayPath)
 		var buf bytes.Buffer
-		out := initRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
+		out := openRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
 		t.Cleanup(func() { _ = out.close() })
 		out.Task("write launch agent").Define(func(ctx context.Context) error { return File(ctx, spec) })
 		if err := out.finish(); err != nil {
@@ -83,7 +83,7 @@ func TestVerifiedAttributeRowsReadAsVerification(t *testing.T) {
 		t.Chdir(dir)
 		spec, fsys := newFailedChmodFile(t, dir, displayPath)
 		screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-		out := initRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen, FS: fsys}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+		out := openRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen, FS: fsys}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 		t.Cleanup(func() { _ = out.close() })
 		agent := out.Group("deploy").Task("write launch agent")
 		agent.Define(func(ctx context.Context) error { return File(ctx, spec) })

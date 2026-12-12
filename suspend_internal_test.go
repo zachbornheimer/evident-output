@@ -25,7 +25,7 @@ func startsInsideWindow(t *testing.T, started <-chan struct{}) {
 }
 
 func TestSuspend_StartsAnEligibleSiblingBeforeTheWindowCloses(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	started := make(chan struct{})
 
@@ -95,7 +95,7 @@ func TestSuspend_PaintsNoFrameInsideTheWindowWhenASiblingStartsInIt(t *testing.T
 }
 
 func TestSuspend_CallbackErrorPropagates(t *testing.T) {
-	out := initRun(Config{})
+	out := openRun(Config{}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	err := out.Suspend(func() error { return io.EOF })
 	if err != io.EOF {
@@ -104,7 +104,7 @@ func TestSuspend_CallbackErrorPropagates(t *testing.T) {
 }
 
 func TestSuspend_NestedDoesNotPanic(t *testing.T) {
-	out := initRun(Config{})
+	out := openRun(Config{}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	_ = out.Suspend(func() error {
 		return out.Suspend(func() error { return nil })

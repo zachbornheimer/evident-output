@@ -13,7 +13,7 @@ import (
 // the Output reachable until the timer fired, 30s later.
 func TestClosedOutputIsCollectable(t *testing.T) {
 	out := func() weak.Pointer[Run] {
-		o := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+		o := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 		_ = o.Task("a").Define(func(context.Context) error { return nil }).wait()
 		_ = o.close()
 		return weak.Make(o)

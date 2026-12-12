@@ -43,7 +43,7 @@ func TestZeroConfigNameDefaultsToBinaryName(t *testing.T) {
 	})
 	t.Run("plain band", func(t *testing.T) {
 		var human bytes.Buffer
-		out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &human}}, tuning{color: colorNever})
+		out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &human}}, tuning{color: colorNever})
 		out.Task("branches").Define(effectOf(Delete, "stale local branch", 3))
 		_ = out.finish()
 		if !strings.Contains(human.String(), "clean-repo") {

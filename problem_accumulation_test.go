@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	renderplain "github.com/zachbornheimer/evident-output/v2/internal/project/plain"
 )
 
 // TestProblem_TenPlusIndependentFindings is the ZYS-848 acceptance item
@@ -16,7 +18,7 @@ import (
 // owning Task, one Problem call per finding.
 func TestProblem_TenPlusIndependentFindings(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("file integrity")
@@ -58,7 +60,7 @@ func TestProblem_TenPlusIndependentFindings(t *testing.T) {
 // Problems were accumulated on it.
 func TestProblem_ResolvesTaskOnceNotChildTasks(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("golangci findings")
@@ -84,7 +86,7 @@ func TestProblem_ResolvesTaskOnceNotChildTasks(t *testing.T) {
 // recorded; only a returned Fail ends a Task Failed.
 func TestProblem_DoneWithAccumulatedProblemsStaysDone(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("policy check")
@@ -105,7 +107,7 @@ func TestProblem_DoneWithAccumulatedProblemsStaysDone(t *testing.T) {
 // accumulating Problems).
 func TestProblem_BareDoneWithAccumulatedProblemsStaysDone(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("manual check")
@@ -130,7 +132,7 @@ func TestProblem_BareDoneWithAccumulatedProblemsStaysDone(t *testing.T) {
 // resolves Done normally.
 func TestProblem_NoAccumulationLeavesDoneUntouched(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.Task("clean check").Define(func(context.Context) error { return nil })
@@ -150,7 +152,7 @@ func TestProblem_NoAccumulationLeavesDoneUntouched(t *testing.T) {
 // call order.
 func TestProblem_MergesWithExplicitFail(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("build")
@@ -175,7 +177,7 @@ func TestProblem_MergesWithExplicitFail(t *testing.T) {
 // accumulated Problem must still render on the plain human view.
 func TestProblem_RemediesSurviveProjection(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.Task("policy").
@@ -196,7 +198,7 @@ func TestProblem_RemediesSurviveProjection(t *testing.T) {
 // bounded human plain output must not shrink the JSON encoding.
 func TestProblem_SurvivesInJSON(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("audit")
@@ -217,11 +219,8 @@ func TestProblem_SurvivesInJSON(t *testing.T) {
 
 	// Plain projection of the same Snapshot bounds display and still states
 	// the true count via the omission line (count remains authoritative).
-	plain, err := renderPlain_1(snap, plainOptions{noColor: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(plain), "and 4 more failures") {
+	plain := renderplain.Plain(snap, 0, true, false, glyphsUnicode)
+	if !strings.Contains(plain, "and 4 more failures") {
 		t.Fatalf("want bounded plain view with omission count, got:\n%s", plain)
 	}
 }
@@ -231,7 +230,7 @@ func TestProblem_SurvivesInJSON(t *testing.T) {
 // the Snapshot's Problems.
 func TestProblem_AcceptsStructuredProblemOptions(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("cache")
@@ -262,7 +261,7 @@ func TestProblem_AcceptsStructuredProblemOptions(t *testing.T) {
 // TestProblem_ReturnsHandleForChaining proves Problem's *Task return chains.
 func TestProblem_ReturnsHandleForChaining(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("chain").Problem("heads up"), "finished anyway")
@@ -279,7 +278,7 @@ func TestProblem_ReturnsHandleForChaining(t *testing.T) {
 func finishProblemRun(t *testing.T, declare func(out *Run)) (taskSnapshot, string) {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	declare(out)
 	_ = out.finish()
@@ -316,7 +315,7 @@ func TestProblem_UnresolvedTaskKeepsItsProblem(t *testing.T) {
 // Snapshot from the moment it is recorded, not only after the Task settles.
 func TestProblem_VisibleInSnapshotWhileRunning(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(nonTTYConfig("tool", &buf))
+	out := openRun(nonTTYConfig("tool", &buf), tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("scan")
 	var live taskSnapshot
@@ -334,7 +333,7 @@ func TestProblem_VisibleInSnapshotWhileRunning(t *testing.T) {
 // TestProblem_DoesNotResolveTask proves Problem is non-terminal: the Task
 // stays unresolved right after Problem, and a later Done still resolves it.
 func TestProblem_DoesNotResolveTask(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 
 	task := out.Task("cache")
 	task.Problem("stale entry ignored")

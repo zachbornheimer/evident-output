@@ -25,7 +25,7 @@ func (erroringWriter) Write(p []byte) (int, error) {
 
 func TestOutputJSON_StdoutHasOneRunDocumentStderrHasHuman(t *testing.T) {
 	var stdout, stderr nopFlushWriter
-	out := initRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}})
+	out := openRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{})
 	out.Task("build").succeed("")
 	if err := out.finish(); err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -57,7 +57,7 @@ func TestOutputJSON_StdoutHasOneRunDocumentStderrHasHuman(t *testing.T) {
 
 func TestOutputJSON_StdoutWriteFailureEscalatesToExitFailed(t *testing.T) {
 	var stderr nopFlushWriter
-	out := initRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: erroringWriter{}, Stderr: &stderr}})
+	out := openRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: erroringWriter{}, Stderr: &stderr}}, tuning{})
 	result := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		out.Task("build").succeed("")
 		return nil
@@ -69,7 +69,7 @@ func TestOutputJSON_StdoutWriteFailureEscalatesToExitFailed(t *testing.T) {
 
 func TestOutputJSONL_StdoutStreamsEventLinesStderrHasHuman(t *testing.T) {
 	var stdout, stderr nopFlushWriter
-	out := initRun(Config{Name: "demo", Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: &stderr}})
+	out := openRun(Config{Name: "demo", Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{})
 	out.Task("build").succeed("")
 	if err := out.finish(); err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -119,7 +119,7 @@ func hasLiveRegionExt(s string) bool {
 func TestOutputJSON_StderrGetsLiveRegionWhenInteractive(t *testing.T) {
 	var stdout, stderr nopFlushWriter
 	defer markWriterAsCharDevice(&stderr)()
-	out := initRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{visibilityDelay: delay(0)})
+	out := openRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{visibilityDelay: delay(0)})
 	out.Task("build").succeed("")
 	if err := out.finish(); err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -135,7 +135,7 @@ func TestOutputJSON_StderrGetsLiveRegionWhenInteractive(t *testing.T) {
 func TestOutputJSONL_StderrGetsLiveRegionWhenInteractive(t *testing.T) {
 	var stdout, stderr nopFlushWriter
 	defer markWriterAsCharDevice(&stderr)()
-	out := initRun(Config{Name: "demo", Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{visibilityDelay: delay(0)})
+	out := openRun(Config{Name: "demo", Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{visibilityDelay: delay(0)})
 	out.Task("build").succeed("")
 	if err := out.finish(); err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -147,7 +147,7 @@ func TestOutputJSONL_StderrGetsLiveRegionWhenInteractive(t *testing.T) {
 
 func TestOutputJSON_RunReturnsResultUsableByWireEncoder(t *testing.T) {
 	var stdout, stderr nopFlushWriter
-	out := initRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}})
+	out := openRun(Config{Name: "demo", Output: JSON, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{})
 	result := out.run(context.Background(), func(ctx context.Context, r *Run) error { return nil })
 	if result.Conclusion.runID == "" {
 		t.Fatalf("Result.Conclusion.RunID must be populated by Run/Finish")

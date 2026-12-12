@@ -37,7 +37,7 @@ func runPlain(t *testing.T, cfg Config, declare func(*Run)) (string, *Run) {
 	t.Helper()
 	var buf strings.Builder
 	cfg.Output, cfg.Facades.Stdout, cfg.Facades.Stderr = Plain, io.Discard, &buf
-	out := initRun(cfg, tuning{color: colorNever})
+	out := openRun(cfg, tuning{color: colorNever})
 	declare(out)
 	_ = out.close()
 	return buf.String(), out
@@ -112,7 +112,7 @@ func TestLedgerFoldCountsOnlyCommittedItemsAndKeepsFailuresVisible(t *testing.T)
 
 func TestLedgerFoldLeavesJSONLEveryPerItemEffect(t *testing.T) {
 	var stdout strings.Builder
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: io.Discard}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: io.Discard}}, tuning{})
 	declareCentralize(out, 3, func(string, int) func(context.Context) error { return centralizeEffect(change.EffectUpdate, "package") })
 	_ = out.close()
 	if got := strings.Count(stdout.String(), `"effect.committed"`); got != 6 {

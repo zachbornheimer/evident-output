@@ -8,7 +8,7 @@ import (
 )
 
 func TestRunDocumentNamesSchemaVersion(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("a"))
@@ -21,7 +21,7 @@ func TestRunDocumentNamesSchemaVersion(t *testing.T) {
 }
 
 func TestDonefIsTaskSummary(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("t"), "n=3")
@@ -32,7 +32,7 @@ func TestDonefIsTaskSummary(t *testing.T) {
 }
 
 func TestLaterProgressReplacesEarlier(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.Task("t").Progress(3, 10).bytes(100, 200)
@@ -45,7 +45,7 @@ func TestLaterProgressReplacesEarlier(t *testing.T) {
 
 func TestPlainNamesDeclaredTasks(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "repo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "repo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("working tree"))

@@ -12,7 +12,7 @@ import (
 // a raw os.Stdout write and spliced its own task rows into its JSON.
 func TestResultWriter_FormatDataHandsTheCallerItsPayloadStream(t *testing.T) {
 	var payload, human bytes.Buffer
-	out := initRun(Config{Name: "zq", Facades: Facades{Stdout: &payload, Stderr: &human}})
+	out := openRun(Config{Name: "zq", Facades: Facades{Stdout: &payload, Stderr: &human}}, tuning{})
 
 	succeed(out.Task("gitleaks"))
 	if _, err := out.ResultWriter().Write([]byte(`{"findings":[]}`)); err != nil {

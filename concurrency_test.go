@@ -13,7 +13,7 @@ import (
 )
 
 func TestCON002_DisplayOrderStable(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	a, b, c := out.Task("a"), out.Task("b"), out.Task("c")
 	var wg sync.WaitGroup
@@ -29,7 +29,7 @@ func TestCON002_DisplayOrderStable(t *testing.T) {
 }
 
 func TestCON011_SequenceIncreasing(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	var wg sync.WaitGroup
 	for range 50 {
@@ -40,7 +40,11 @@ func TestCON011_SequenceIncreasing(t *testing.T) {
 	wg.Wait()
 	_ = out.finish()
 	var last uint64
-	for _, e := range out.events() {
+	out.mu.Lock()
+	out.followRecordLocked()
+	journal := out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
+	for _, e := range journal {
 		if e.Sequence <= last {
 			t.Fatalf("seq %d after %d", e.Sequence, last)
 		}
@@ -49,7 +53,7 @@ func TestCON011_SequenceIncreasing(t *testing.T) {
 }
 
 func TestCON013_SnapshotConsistentUnderLoad(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -72,7 +76,7 @@ func TestCON013_SnapshotConsistentUnderLoad(t *testing.T) {
 }
 
 func TestCON005_CloseDuringUpdates(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
@@ -85,7 +89,7 @@ func TestCON005_CloseDuringUpdates(t *testing.T) {
 }
 
 func TestCON016_ChildOrderPreserved(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	g := out.Group("g")
 	t1, t2, t3 := g.Task("a"), g.Task("b"), g.Task("c")
@@ -105,7 +109,7 @@ func TestCON016_ChildOrderPreserved(t *testing.T) {
 // get-or-create — the second call reports a distinct, Failed handle instead
 // of silently merging into the first.
 func TestCON018_DuplicateChildNames(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	g := out.Group("g")
 	a := g.Task("same")
@@ -120,7 +124,7 @@ func TestCON018_DuplicateChildNames(t *testing.T) {
 }
 
 func TestCON010_CancelVsDoneRace(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("t")
 	var wg sync.WaitGroup
@@ -136,7 +140,7 @@ func TestCON010_CancelVsDoneRace(t *testing.T) {
 
 func TestCON006_NoDeadlockOnRecursiveLog(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.NoColor())
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	out.Task("t").Doing("p")
 	// Debug during live (recursive-ish path)
@@ -149,7 +153,7 @@ func TestCON007_DirtyCoalesce(t *testing.T) {
 	// H.22 already covers; assert pending doesn't grow unbounded
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.NoColor())
 	clock := testkit.NewClock()
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("t")
 	for i := range 100 {
@@ -161,7 +165,7 @@ func TestCON007_DirtyCoalesce(t *testing.T) {
 }
 
 func TestCON015_NoLeakAfterClose(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	succeed(out.Task("a"))
 	_ = out.close()
 	// second close idempotent
@@ -169,7 +173,7 @@ func TestCON015_NoLeakAfterClose(t *testing.T) {
 }
 
 func TestCON017_ConcurrentDeclareSafe(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	done := make(chan struct{})
 	go func() {
@@ -184,7 +188,7 @@ func TestCON017_ConcurrentDeclareSafe(t *testing.T) {
 
 func TestCON019_HighFrequencyChildProgress(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.NoColor())
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	g := out.Group("g")
 	t1 := g.Task("a")
@@ -198,7 +202,7 @@ func TestCON019_HighFrequencyChildProgress(t *testing.T) {
 }
 
 func TestCON008_JournalBackpressureDropsNonCritical(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{maxEvents: 8})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{maxEvents: 8})
 	t.Cleanup(func() { _ = out.close() })
 	// Flood with line events (non-critical).
 	for range 40 {
@@ -208,7 +212,10 @@ func TestCON008_JournalBackpressureDropsNonCritical(t *testing.T) {
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
 	}
-	evs := out.events()
+	out.mu.Lock()
+	out.followRecordLocked()
+	evs := out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
 	if len(evs) > 8 {
 		t.Fatalf("expected journal capped at 8, got %d", len(evs))
 	}
@@ -226,7 +233,7 @@ func TestCON008_JournalBackpressureDropsNonCritical(t *testing.T) {
 
 func TestCON009_MultiRendererOneFailure(t *testing.T) {
 	bad := &failWriter{}
-	out := initRun(Config{Name: "s", Output: Plain, Facades: Facades{Stderr: bad}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "s", Output: Plain, Facades: Facades{Stderr: bad}}, tuning{color: colorNever})
 	succeed(out.Task("a"))
 	err := out.finish()
 	if err == nil {
@@ -244,7 +251,7 @@ func TestCON009_MultiRendererOneFailure(t *testing.T) {
 func TestCON004_ResizeWhileLive(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.Height(24), testkit.NoColor())
 	clock := testkit.NewClock()
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("work")
 	task.Doing("start")
@@ -260,7 +267,7 @@ func TestCON004_ResizeWhileLive(t *testing.T) {
 
 func TestCON003_LogWhileLiveNoSplit(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("t")
 	task.Doing("running")
@@ -276,7 +283,7 @@ func TestCON003_LogWhileLiveNoSplit(t *testing.T) {
 
 func TestCON003_ConcurrentDebugAndProgress(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("t")
 	var wg sync.WaitGroup
@@ -301,7 +308,7 @@ func TestCON003_ConcurrentDebugAndProgress(t *testing.T) {
 }
 
 func TestCON001_ConcurrentTaskUpdates(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	tasks := out.Group("batch")
 	const n = 50
@@ -328,7 +335,7 @@ func TestCON001_ConcurrentTaskUpdates(t *testing.T) {
 }
 
 func TestCON012_ConcurrentItemOK(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	items := make([]*Task, 20)
 	for i := range items {

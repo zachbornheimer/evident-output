@@ -6,6 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
+	"github.com/zachbornheimer/evident-output/v2/internal/record"
 )
 
 // TestSummary_ReachesRunDocumentAndEventStream pins E-115 (ZYS-971): a
@@ -14,13 +17,13 @@ import (
 // or JSONL consumer lost every Task Summary.
 func TestSummary_ReachesRunDocumentAndEventStream(t *testing.T) {
 	var events bytes.Buffer
-	out := initRun(Config{Name: "sum", Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &events}})
+	out := openRun(Config{Name: "sum", Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &events}}, tuning{})
 	task := out.Task("check branches")
 	task.Define(func(context.Context) error { task.Summary("459 checked"); return nil })
 	_ = out.finish()
 	var js bytes.Buffer
-	if err := writeJSON(&js, Result{Conclusion: out.conclusion()}); err != nil {
-		t.Fatalf("WriteJSON: %v", err)
+	if err := wire.WriteRun(&js, record.Result{Conclusion: asRecordConclusion(out.conclusion())}); err != nil {
+		t.Fatalf("WriteRun: %v", err)
 	}
 	_ = out.close()
 

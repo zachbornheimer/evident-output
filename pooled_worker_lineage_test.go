@@ -18,7 +18,7 @@ import (
 // ordered after make, so the read is lawful and k, which never read anything,
 // must not be failed for it.
 func TestLineageChainEndsAtPooledWorkers(t *testing.T) {
-	out := initRun(Config{Output: Plain, MaxConcurrency: 8, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Output: Plain, MaxConcurrency: 8, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	defer func() { _ = out.close() }()
 	mk := out.Task("make")
 	made := occurrence()

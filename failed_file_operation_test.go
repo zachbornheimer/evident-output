@@ -36,7 +36,7 @@ func TestFailedFileRecordsItsAttemptedOperation(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	spec, fsys := newFailedChmodFile(t, dir, "hook.sh")
-	out := initRun(Config{Output: JSON, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, FS: fsys}}, tuning{color: colorNever})
+	out := openRun(Config{Output: JSON, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, FS: fsys}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	out.Task("install hook").Define(func(ctx context.Context) error { return File(ctx, spec) })
 	_ = out.finish()
@@ -52,7 +52,7 @@ func TestFailedFileRecordsItsAttemptedOperation(t *testing.T) {
 func TestFailedExecRecordsItsAttemptedOperation(t *testing.T) {
 	dir := t.TempDir()
 	tool := execFixture(t, dir, "tool", "v1")
-	out := initRun(Config{Output: JSON, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Process: &scriptedRunner{exitCode: 1}}}, tuning{color: colorNever})
+	out := openRun(Config{Output: JSON, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Process: &scriptedRunner{exitCode: 1}}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	_ = runExecTask(t, out, "build", ExecSpec{executable: tool, Dir: dir})
 	_ = out.finish()

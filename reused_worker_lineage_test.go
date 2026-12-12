@@ -19,7 +19,7 @@ const attributionSettle = 100 * time.Millisecond
 // Both Defines come before the run body returns: a Define after that is
 // refused (CONTRACT.md section 7).
 func TestReusedWorkerNeverInheritsAnotherCallbacksLineage(t *testing.T) {
-	out := initRun(Config{Output: Plain, MaxConcurrency: 4, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Output: Plain, MaxConcurrency: 4, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	defer func() { _ = out.close() }()
 	mk := out.Task("make")
 	producer := Compute(mk, func(context.Context) (int, error) { return 7, nil })

@@ -77,7 +77,7 @@ func TestExecOutputConflictNamesExec(t *testing.T) {
 			dir := t.TempDir()
 			tool := execFixture(t, dir, "tool", "v1")
 			shared := filepath.Join(dir, "shared.txt")
-			out := initRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Process: &scriptedRunner{exitCode: 0}}})
+			out := openRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Process: &scriptedRunner{exitCode: 0}}}, tuning{})
 			t.Cleanup(func() { _ = out.close() })
 			claim := func(op string) func(context.Context) error {
 				return func(ctx context.Context) error {

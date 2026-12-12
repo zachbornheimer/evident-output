@@ -16,7 +16,7 @@ import (
 func TestLOG012_DebugDisabledOmitsHuman(t *testing.T) {
 	var buf bytes.Buffer
 	// default debug level is Info — Debug should be omitted from human when not enabled
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	out.debugForTest("hidden-debug-line")
 	succeed(out.Task("a"))
@@ -29,7 +29,7 @@ func TestLOG012_DebugDisabledOmitsHuman(t *testing.T) {
 }
 
 func TestLOG010_SlogErrorValues(t *testing.T) {
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	// use Debug with error field
 	out.debugForTest("fail", field{Key: "err", Value: errors.New("boom")})
@@ -38,10 +38,13 @@ func TestLOG010_SlogErrorValues(t *testing.T) {
 
 func TestLOG002_DebugUsesClock(t *testing.T) {
 	clock := testkit.NewClock()
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	out.debugForTest("x")
-	ev := out.events()
+	out.mu.Lock()
+	out.followRecordLocked()
+	ev := out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
 	if len(ev) == 0 {
 		t.Fatal("no events")
 	}
@@ -54,7 +57,7 @@ func TestLOG002_DebugUsesClock(t *testing.T) {
 
 func TestLOG014_WarnMessageDistinctFromItemWarn(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	out.println("log warning")
 	out.Task("i").Problem("item warning")
@@ -66,7 +69,7 @@ func TestLOG014_WarnMessageDistinctFromItemWarn(t *testing.T) {
 }
 
 func TestLOG008_ConcurrentDebugWriters(t *testing.T) {
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -84,7 +87,7 @@ func TestLOG008_ConcurrentDebugWriters(t *testing.T) {
 
 func TestLOG003_FieldOrderStable(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	out.debugForTest("m", field{Key: "a", Value: 1}, field{Key: "b", Value: 2})
 	_ = out.finish()
@@ -96,7 +99,7 @@ func TestLOG003_FieldOrderStable(t *testing.T) {
 }
 
 func TestLOG015_LogBurstPreservesOrder(t *testing.T) {
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	for range 100 {
 		out.debugForTest("x")
@@ -106,7 +109,7 @@ func TestLOG015_LogBurstPreservesOrder(t *testing.T) {
 }
 
 func TestLOG011_RecursiveValuesBounded(t *testing.T) {
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	// don't create real cycle in Field — use deep map
 	m := map[string]any{"a": 1}
@@ -116,7 +119,7 @@ func TestLOG011_RecursiveValuesBounded(t *testing.T) {
 
 func TestLOG013_DebugWithJSONStdout(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{})
 	out.debugForTest("d")
 	succeed(out.Task("a"))
 	_ = out.finish()

@@ -22,7 +22,7 @@ type waiterOutcome struct {
 // callback's (ordered, allowed), never the inner Task's (unordered).
 func waiterRead(t *testing.T, ceiling int) waiterOutcome {
 	t.Helper()
-	out := initRun(Config{MaxConcurrency: ceiling, Output: Plain, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{MaxConcurrency: ceiling, Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	defer func() { _ = out.close() }()
 	made := out.Group("producers").Task("make")
 	producer := Compute(made, func(context.Context) (int, error) { return 7, nil })
@@ -67,7 +67,7 @@ func TestComputedGet_GoroutineStartedBeforeAWaitedTaskBeganReadsAsTheWaitersAtCe
 // container whose builder has not run. The goroutine's wait on a settled Task
 // is the callback's, not the builder's, and must not be refused as inside it.
 func TestWait_GoroutineStartedBeforeAWaitedBuilderRanIsNotInsideIt(t *testing.T) {
-	out := initRun(Config{MaxConcurrency: 2, Output: Plain, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{MaxConcurrency: 2, Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	defer func() { _ = out.close() }()
 	made := out.Group("producers").Task("make").Define(func(context.Context) error { return nil })
 	if err := made.wait(); err != nil {

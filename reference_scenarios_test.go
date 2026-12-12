@@ -17,7 +17,7 @@ import (
 // Interactive H.2/H.17/H.20–H.22 require testkit terminal (v0.2).
 
 func TestH1_Task_PhaseOnStartedTaskIsIndeterminate(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Task("dependencies").startForTest()
@@ -36,7 +36,7 @@ func TestH1_Task_PhaseOnStartedTaskIsIndeterminate(t *testing.T) {
 }
 
 func TestH3_Task_ProgressOnStartedTaskIsDeterminate(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Task("dependencies").startForTest()
@@ -52,7 +52,7 @@ func TestH3_Task_ProgressOnStartedTaskIsDeterminate(t *testing.T) {
 }
 
 func TestH4_Task_InvalidProgressIsRecordedWithoutCorruption(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("download")
@@ -69,7 +69,7 @@ func TestH4_Task_InvalidProgressIsRecordedWithoutCorruption(t *testing.T) {
 }
 
 func TestH5_Task_BackwardProgressIsRejected(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("download").startForTest()
@@ -82,7 +82,7 @@ func TestH5_Task_BackwardProgressIsRejected(t *testing.T) {
 }
 
 func TestH6_Item_BlockCreatesSingleProblem(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	workingTree := out.Task("working tree")
@@ -104,7 +104,7 @@ func TestH6_Item_BlockCreatesSingleProblem(t *testing.T) {
 }
 
 func TestH9_Task_FirstTerminalStateWins(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	item := out.Task("working tree")
@@ -120,7 +120,7 @@ func TestH9_Task_FirstTerminalStateWins(t *testing.T) {
 }
 
 func TestH10_Task_ConcurrentResolutionPreservesDeclarationOrder(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	workingTree := out.Task("working tree")
@@ -154,7 +154,7 @@ func TestH10_Task_ConcurrentResolutionPreservesDeclarationOrder(t *testing.T) {
 }
 
 func TestH11_Tasks_StateIsDerivedFromChildren(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Group("dependencies")
@@ -172,7 +172,7 @@ func TestH11_Tasks_StateIsDerivedFromChildren(t *testing.T) {
 
 func TestH12_Tasks_SuccessSummaryIsSuppressedOnFailure(t *testing.T) {
 	var output bytes.Buffer
-	out := initRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Group("dependencies")
@@ -192,7 +192,7 @@ func TestH12_Tasks_SuccessSummaryIsSuppressedOnFailure(t *testing.T) {
 // reads as an incomplete outcome (Conclusion.Partial), and since nobody
 // Defined it Finish refuses it as ErrInvalidConfig (CONTRACT.md section 7).
 func TestH13_Output_FinishLeavesUnresolvedTaskPartial(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Group("dependencies")
@@ -207,7 +207,7 @@ func TestH13_Output_FinishLeavesUnresolvedTaskPartial(t *testing.T) {
 
 func TestH14_Changes_AlignVerbQuantityAndObject(t *testing.T) {
 	var output bytes.Buffer
-	out := initRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{width: 80, color: colorNever})
+	out := openRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{width: 80, color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	commit(out.Task("dependencies"),
@@ -240,7 +240,7 @@ func TestH14_Changes_AlignVerbQuantityAndObject(t *testing.T) {
 
 func TestH15_Changes_NarrowOutputUsesCompactLayout(t *testing.T) {
 	var output bytes.Buffer
-	out := initRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{width: 30, color: colorNever})
+	out := openRun(Config{Name: "dependencies", Output: Plain, Facades: Facades{Stderr: &output}}, tuning{width: 30, color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	commit(out.Task("dependencies"),
@@ -267,7 +267,7 @@ func TestH15_Changes_NarrowOutputUsesCompactLayout(t *testing.T) {
 }
 
 func TestH16_Plan_DoesNotInferChangedConclusion(t *testing.T) {
-	out := initRun(Config{Name: "account acme", DryRun: true, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Name: "account acme", DryRun: true, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	commit(out.Task("delete account acme"),
@@ -287,7 +287,7 @@ func TestH16_Plan_DoesNotInferChangedConclusion(t *testing.T) {
 
 func TestH18_Output_NonInteractiveContainsNoTerminalControls(t *testing.T) {
 	var output bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &output}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &output}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("dependencies")
@@ -306,7 +306,7 @@ func TestH18_Output_NonInteractiveContainsNoTerminalControls(t *testing.T) {
 
 func TestH19_Output_HumanAndJSONPreserveMeaning(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "bpp-csharp", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "bpp-csharp", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	h19Scenario(t, out)
 
@@ -336,7 +336,7 @@ func TestH19_Output_HumanAndJSONPreserveMeaning(t *testing.T) {
 // the H19 scenario: the same run, streamed as evo.event lines.
 func TestH19_Output_EventStreamIsOneObjectPerLineInSequence(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "bpp-csharp", Output: JSONL, Facades: Facades{Stdout: &buf, Stderr: io.Discard}})
+	out := openRun(Config{Name: "bpp-csharp", Output: JSONL, Facades: Facades{Stdout: &buf, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	h19Scenario(t, out)
 

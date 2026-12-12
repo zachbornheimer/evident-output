@@ -13,7 +13,7 @@ func TestVisibilityNormal_PrefixedConsistently(t *testing.T) {
 	if visibilityNormal != 0 {
 		t.Fatalf("VisibilityNormal = %v, want the zero value", visibilityNormal)
 	}
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	out.atForTest(visibilityNormal).println("hello")
 }

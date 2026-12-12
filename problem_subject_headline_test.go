@@ -26,7 +26,7 @@ func TestProblemWithSubjectPrintsHeadlineOnce(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+			out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 			tc.build(out)
 			_ = out.finish()
 			if got := buf.String(); len(got) < len(tc.want) || got[:len(tc.want)] != tc.want {

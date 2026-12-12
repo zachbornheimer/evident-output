@@ -19,7 +19,7 @@ func isolatedScheduler(t *testing.T, maxConcurrency int, stdout io.Writer, dryRu
 	if stdout == nil {
 		stdout = io.Discard
 	}
-	out := initRun(Config{MaxConcurrency: maxConcurrency, DryRun: dryRun, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: stdout, Clock: testkit.NewClock()}}, tuning{color: colorNever})
+	out := openRun(Config{MaxConcurrency: maxConcurrency, DryRun: dryRun, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: stdout, Clock: testkit.NewClock()}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	return out
 }

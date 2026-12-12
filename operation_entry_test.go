@@ -34,7 +34,7 @@ func TestEveryOperationRefusesACancelledContextTheSameWay(t *testing.T) {
 	}
 	for name, op := range ops {
 		t.Run(name, func(t *testing.T) {
-			out := initRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+			out := openRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 			t.Cleanup(func() { _ = out.close() })
 			var opErr error
 			task := out.Task("op")

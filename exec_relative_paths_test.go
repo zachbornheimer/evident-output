@@ -27,7 +27,7 @@ func TestExecRelativePathsResolveAgainstDir(t *testing.T) {
 	}
 	run := func(state string, inRun func(*Run)) (spawns int) {
 		runner := &scriptedRunner{onRun: produce}
-		out := initRun(Config{State: State{Dir: state}, Facades: Facades{Process: runner}})
+		out := openRun(Config{State: State{Dir: state}, Facades: Facades{Process: runner}}, tuning{})
 		defer func() { _ = out.close() }()
 		if err := runExecTask(t, out, "build", spec); err != nil {
 			t.Fatalf("Exec: %v", err)

@@ -9,7 +9,7 @@ import (
 // settledTask returns a Task that has already resolved Done.
 func settledTask(tb testing.TB) *Task {
 	tb.Helper()
-	out := initRun(Config{State: State{Dir: tb.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	out := openRun(Config{State: State{Dir: tb.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	tb.Cleanup(func() { _ = out.close() })
 	task := out.Task("done")
 	task.Define(func(context.Context) error { return nil })

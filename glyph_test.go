@@ -19,7 +19,7 @@ func asciiRun(t *testing.T) (out *Run, text func() string) {
 	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "")
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out = initRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out = openRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	return out, screen.PersistedText
 }
@@ -74,7 +74,7 @@ func TestGlyphsASCII_SpinnerExcludesNotStartedGlyph(t *testing.T) {
 	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "")
 	screen := testkit.NewScreen(testkit.Interactive())
-	out := initRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	task := out.Task("install")
 	task.Doing("working")
 	frame := screen.LatestLiveText()
@@ -94,7 +94,7 @@ func TestGlyphsAuto_NonUTF8LocaleDowngradesOnlyWhenInteractive(t *testing.T) {
 
 	t.Run("interactive TTY downgrades to ASCII", func(t *testing.T) {
 		screen := testkit.NewScreen(testkit.Interactive())
-		out := initRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+		out := openRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 		task := out.Task("install")
 		task.Doing("working")
 		frame := screen.LatestLiveText()
@@ -106,7 +106,7 @@ func TestGlyphsAuto_NonUTF8LocaleDowngradesOnlyWhenInteractive(t *testing.T) {
 
 	t.Run("non-interactive keeps Unicode", func(t *testing.T) {
 		var buf bytes.Buffer
-		out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+		out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 		succeed(out.Task("done"))
 		if err := out.finish(); err != nil {
 			t.Fatal(err)
@@ -122,7 +122,7 @@ func TestGlyphsAuto_NonUTF8LocaleDowngradesOnlyWhenInteractive(t *testing.T) {
 func TestGlyphsAuto_UTF8LocaleKeepsUnicode(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	screen := testkit.NewScreen(testkit.Interactive())
-	out := initRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stderr: &bytes.Buffer{}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	task := out.Task("install").startForTest()
 	task.Doing("working")
 	frame := screen.LatestLiveText()
@@ -137,7 +137,7 @@ func TestGlyphsAuto_UTF8LocaleKeepsUnicode(t *testing.T) {
 // "don't change the Unicode glyphs themselves").
 func TestGlyphUnicode_UnchangedByProfileAxis(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	succeed(out.Task("done"))
 	out.Task("failed").fail("boom")
 	out.Task("gate").block("declined")
@@ -173,7 +173,7 @@ func TestGlyphWidths_BlockedAndCancelledAreNarrow(t *testing.T) {
 // profile-aware glyph (→ Unicode, > ASCII) rather than a color-only cue.
 func TestWriteAction_NextActionGlyph(t *testing.T) {
 	var uniBuf strings.Builder
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &uniBuf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &uniBuf}}, tuning{color: colorNever})
 	done := out.Task("done")
 	done.Problem("repository not retired yet", Next(label("repo-retire --retire demo")))
 	succeed(done)

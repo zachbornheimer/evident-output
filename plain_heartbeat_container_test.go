@@ -13,7 +13,7 @@ import (
 func TestPlainHeartbeat_NamesOnlyWhatStillRunsInAGroup(t *testing.T) {
 	clock := newHeartbeatFakeClock()
 	var buf strings.Builder
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: clock}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	pool := out.Group("pool")

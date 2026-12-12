@@ -16,7 +16,7 @@ func (platformSecretRedactor) RedactString(s string) string {
 
 func TestCapture_RedactsOnRetention(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "sec", Facades: Facades{Stdout: &primary, Stderr: &primary, Redactor: platformSecretRedactor{}}})
+	out := openRun(Config{Name: "sec", Facades: Facades{Stdout: &primary, Stderr: &primary, Redactor: platformSecretRedactor{}}}, tuning{})
 	task := out.Task("fetch")
 	cap := task.capture()
 	_, _ = fmt.Fprintln(cap, "Authorization: Bearer SECRET_TOKEN")
@@ -38,7 +38,7 @@ func TestCapture_RedactsOnRetention(t *testing.T) {
 
 func TestEntityID_DerivedKeyInSnapshotAndJSON(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "id", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "id", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	succeed(out.Task("working tree"))
 	succeed(out.Task("download base"))
 	_ = out.finish()
@@ -62,7 +62,7 @@ func TestEntityID_DerivedKeyInSnapshotAndJSON(t *testing.T) {
 
 func TestResultWriter_FormatDataPurity(t *testing.T) {
 	var human, result bytes.Buffer
-	out := initRun(Config{Name: "build", Facades: Facades{Stdout: &result, Stderr: &human}})
+	out := openRun(Config{Name: "build", Facades: Facades{Stdout: &result, Stderr: &human}}, tuning{})
 	succeed(out.Task("compile"))
 	succeed(out.Task("link"), "bin/app")
 	if _, err := io.WriteString(out.ResultWriter(), `{"artifact":"bin/app"}`+"\n"); err != nil {
@@ -86,7 +86,7 @@ func TestResultWriter_FormatDataPurity(t *testing.T) {
 
 func TestResultWriter_WritesStdoutOnly(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	out := initRun(Config{Name: "h", Facades: Facades{Stdout: &stdout, Stderr: &stderr}})
+	out := openRun(Config{Name: "h", Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{})
 	n, err := out.ResultWriter().Write([]byte("payload"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestResultWriter_WritesStdoutOnly(t *testing.T) {
 
 func TestItem_CaptureBindsEvidence(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "gate", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "gate", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	docker := out.Task("docker daemon")
 	cap := docker.capture()
 	_, _ = cap.Stderr().Write([]byte("Cannot connect to the Docker daemon"))
