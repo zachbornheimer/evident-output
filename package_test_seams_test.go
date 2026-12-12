@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/zachbornheimer/evident-output/v2/internal/clock"
 	"github.com/zachbornheimer/evident-output/v2/internal/freshness"
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
 	"github.com/zachbornheimer/evident-output/v2/internal/misuse"
@@ -20,19 +19,6 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
 	"github.com/zachbornheimer/evident-output/v2/internal/terminal"
 )
-
-// Aliases so evo_test keeps calling the ForTest names the public tests use.
-
-type (
-	TestClock       = clock.Fixed
-	TestSystemClock = systemClock_1
-	TestRedactor    = noopRedactor_1
-	TestCapture     = capture
-)
-
-func DelayForTest(d time.Duration) *time.Duration { return delay(d) }
-
-func KeepLastLinesForTest(n int) captureOption { return keepLastLines_1(n) }
 
 // Hooks only tests reach: observation, drivers and aliases moved out of
 // production so the shipped package carries no test-only code.
@@ -89,31 +75,6 @@ func (r *Run) run(ctx context.Context, run RunFunc) Result {
 	return runInterruptible(ctx, r, run)
 }
 
-// initRun builds a Run through the one constructor Execute and Main use, with t's settings when given.
-func initRun(cfg Config, t ...tuning) *Run {
-	var tune tuning
-	if len(t) > 0 {
-		tune = t[0]
-	}
-	return openRun(cfg, tune)
-}
-
-// SwapLookupEnv replaces the process-environment facade. Tests inject a
-// map instead of racing os.Setenv. Restore via the returned function.
-func swapLookupEnv(fn func(string) string) func() {
-	lookupEnvMu.Lock()
-	prev := lookupEnvFn
-	lookupEnvFn = fn
-	lookupEnvMu.Unlock()
-	return func() {
-		lookupEnvMu.Lock()
-		lookupEnvFn = prev
-		lookupEnvMu.Unlock()
-	}
-}
-
-func keepLastLines_1(n int) captureOption { return keepLastLines(n) }
-
 func renderPlain_1(s snapshot, opts plainOptions) ([]byte, error) {
 	return renderPlain(s, opts)
 }
@@ -138,7 +99,9 @@ func (r *Run) forceLiveVisibleForTest() {
 	r.show.Live.Show()
 }
 
-func (r *Run) debugWriterForTest() io.WriteCloser { return r.debugWriter() }
+func (r *Run) debugWriterForTest() io.WriteCloser {
+	return record.NewLineWriter(func(line string) { r.debug(line) })
+}
 
 func (r *Run) subjectForTest(text string) { r.subject(text) }
 
@@ -162,9 +125,7 @@ func value(name string, v any) fingerprint { return freshness.Value(name, v) }
 // implementation is a semantic input to that Task's result.
 func app() fingerprint { return freshness.App() }
 
-// colorLevel describes terminal color support. Unexported (C8): no public
-// entry point ever returned this to a caller except detectCapabilities,
-// which is unexported alongside it.
+// colorLevel describes terminal color support. Unexported: detectCapabilities is its only caller.
 type colorLevel int
 
 const (
@@ -174,7 +135,7 @@ const (
 	colorTrue
 )
 
-// capabilityProfile holds terminal capability facts (§22). Unexported (C8).
+// capabilityProfile holds terminal capability facts. Unexported.
 type capabilityProfile struct {
 	Interactive bool
 	Color       colorLevel
@@ -184,7 +145,7 @@ type capabilityProfile struct {
 	NoColor     bool
 }
 
-// detectCapabilities builds a profile from options and environment-like
+// detectCapabilities builds a profile
 // hints. Unexported (C8: no external caller). It does not read the real
 // environment in the core package without injection; callers pass
 // NoColor/Width/Plain options instead.
@@ -234,14 +195,6 @@ func pluralize(quantity int64, singular string) string {
 	return project.Pluralize(quantity, singular)
 }
 
-func keepLastLines(n int) captureOption {
-	return func(_ *Run, _ string, cfg *record.CaptureConfig) {
-		if n > 0 {
-			cfg.MaxLines = n
-		}
-	}
-}
-
 // Err returns the first recorded misuse error, if any.
 func (r *Run) err() error {
 	return r.firstMisuse()
@@ -250,9 +203,7 @@ func (r *Run) err() error {
 // noopRedactor leaves strings unchanged.
 type noopRedactor = process.NoopRedactor
 
-func asRecordResult(r Result) record.Result {
-	return record.Result{Conclusion: asRecordConclusion(r.Conclusion), Err: r.Err}
-}
+type noopRedactor_1 = noopRedactor
 
 type (
 	effectRecord = record.EffectRecord
@@ -263,25 +214,10 @@ type (
 
 	capture = record.Capture
 
-	systemClock_1 = systemClock
-
-	noopRedactor_1 = noopRedactor
-
 	// Fingerprint observes one Basis input's current content identity
 	// (spec §11.1). Implementations must not mutate the world.
 	fingerprint = freshness.Fingerprint
 )
-
-// DebugWriter returns a line-oriented writer that emits Debug lines on newline.
-// Partial UTF-8 sequences are buffered; control bytes are sanitized.
-//
-// Prefer Capture for external process stdout/stderr: DebugWriter is filtered by
-// DebugLevel (default LevelInfo drops all lines) and is the wrong dialect for
-// child-command evidence used in Fail Detail. Use DebugWriter only when you
-// intentionally want DEBUG-level journal lines (and set debugLevel(Debug)).
-func (r *Run) debugWriter() io.WriteCloser {
-	return record.NewLineWriter(func(line string) { r.debug(line) })
-}
 
 // WriteJSON serializes result as the stable v2 "evo.run" wire document plus
 // one trailing newline (schema/run.v3.json) — the HTTP/embedding counterpart of
@@ -291,7 +227,7 @@ func (r *Run) debugWriter() io.WriteCloser {
 // the embedding application's own concern; Evo's outcome/exit semantics
 // stay in the body (Conclusion.State/ExitCode).
 func writeJSON(w io.Writer, result Result) error {
-	body, err := wire.EncodeRun(asRecordResult(result), wire.Release)
+	body, err := wire.EncodeRun(record.Result{Conclusion: asRecordConclusion(result.Conclusion), Err: result.Err}, wire.Release)
 	if err != nil {
 		return fmt.Errorf("evo: encode evo.run document: %w", err)
 	}
@@ -398,13 +334,10 @@ func (g *Group) snapshot() tasksSnapshot {
 	return g.out.show.Rows.Collection(g.id)
 }
 
-// DefaultVisibleNames is how many names TruncateNames keeps before summarizing.
-const defaultVisibleNames = project.DefaultVisibleNames
-
 // TruncateNames joins names for a skip/kept-style summary.
 func truncateNames(names []string, visible int) string {
 	if visible <= 0 {
-		visible = defaultVisibleNames
+		visible = project.DefaultVisibleNames
 	}
 	return project.TruncateNames(names, visible)
 }
@@ -440,27 +373,17 @@ func (t *Task) basis(inputs ...fingerprint) *Task {
 	if st == nil {
 		return t
 	}
-	if !st.neverDefined() {
+	if !st.node.NeverDefined() {
 		return t
 	}
-	sources := make([]basisSource, 0, len(inputs))
+	sources := make([]freshness.BasisSource, 0, len(inputs))
 	for _, in := range inputs {
 		if in != nil {
-			sources = append(sources, fingerprintBasis(in))
+			sources = append(sources, freshness.FingerprintBasis(in))
 		}
 	}
 	o.freshness.Tasks().AddInputs(st.node.TaskID(), sources...)
 	return t
-}
-
-// nextSelf is a ProblemOption that attaches a command action re-running the
-// caller's own binary with args — a self-referencing remedy ("rerun with
-// --apply") that doesn't restate which binary to run (I6). Uses the same
-// identity source as Confirm's PolicyFlag / I2's Fail fallback: Config.Title
-// when set, else the binary's own basename. Use NextCommand instead when the
-// remedy is a different (foreign) tool.
-func (r *Run) nextSelf(args ...string) ProblemOption {
-	return nextCommand(r.selfName(), args...)
 }
 
 // Bytes sets absolute byte progress (units and rate formatting).
@@ -489,23 +412,6 @@ func (t *Task) startForTest() *Task {
 	return t
 }
 
-// neverDefined reports whether st is still waiting on its caller: declared,
-// never Defined, and not resolved by a verb either.
-func (st *taskState) neverDefined() bool { return st.node.NeverDefined() }
-
-// followRecordAfterWait is what a Wait owes its caller once the graph let it
-// go: the render state has answered every settle the Wait saw. A Task's done
-// channel closes inside the graph's critical section, before the resolution
-// that settled it has painted and filed the row. Taking o.mu here waits out
-// that resolution (it holds o.mu from settle to commit) and follows the
-// record for a settle made outside one, so a caller that reads the frame
-// right after Wait sees the settled row.
-func (r *Run) followRecordAfterWait() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.followRecordLocked()
-}
-
 // anyBlockedSoFar reports whether any Task is currently in the Blocked
 // state — a live, mid-run check (C12: named "SoFar" to distinguish it from
 // Conclusion.AnyBlocked, which reports the finished run's final verdict;
@@ -526,14 +432,9 @@ func (r *Run) anyBlockedSoFar() bool {
 	return false
 }
 
-func (r *Run) nextSelfForTest(args ...string) ProblemOption { return r.nextSelf(args...) }
-
-// BasisSource is one Task Basis input: something whose content identity is
-// observed when the Task starts. Build one with FingerprintBasis.
-type basisSource = freshness.BasisSource
-
-// FingerprintBasis observes a Fingerprint (FSPath, Value, App).
-func fingerprintBasis(f fingerprint) basisSource { return freshness.FingerprintBasis(f) }
+func (r *Run) nextSelfForTest(args ...string) ProblemOption {
+	return nextCommand(r.selfName(), args...)
+}
 
 // Count sets a quantity and optional unit.
 func count(value int64, unit ...string) ProblemOption {
@@ -555,20 +456,10 @@ func (r *Run) fail(summary string, options ...ProblemOption) {
 	r.endWith(failed, applyProblemOptions(project.Text(summary), options))
 }
 
-// settleTimeout bounds how long a test waits for submitted work to make
-// progress: each Task that settles restarts it, so a large run under the
-// race detector is never cut off while it is still settling.
+// settleTimeout bounds how long a test waits for the graph to close a Task's Done channel.
 const settleTimeout = 5 * time.Second
 
-// settlePoll is how often a test re-reads a row while it waits.
-const settlePoll = time.Millisecond
-
-// errNotSettled is what wait returns when the work did not settle in time:
-// nothing the run would do on its own was going to settle it.
-var errNotSettled = errors.New("evo test: work did not settle")
-
-// errNotSucceeded is what wait returns for work that settled without
-// succeeding.
+// errNotSucceeded is what wait returns for work that settled without succeeding.
 var errNotSucceeded = errors.New("evo test: work did not succeed")
 
 // wait blocks until t's row settles and the record follows it. The run never
@@ -625,25 +516,25 @@ func containedTasks(c *graph.Container) []*graph.Task {
 	return tasks
 }
 
-// awaitSettled polls until every Task in tasks is terminal, then follows the
-// record so the frame shows each settled row, and joins why any did not
-// succeed.
+// awaitSettled selects on each Task's Done channel, which the graph closes when the Task settles, then follows the
+// record so the frame shows each settled row, and joins why any did not succeed. It never polls.
 func (r *Run) awaitSettled(tasks []*graph.Task) error {
-	deadline := time.Now().Add(settleTimeout)
 	var failures []error
 	for _, t := range tasks {
-		for !record.IsTerminalTask(t.Rec.State()) {
-			if time.Now().After(deadline) {
-				return fmt.Errorf("%w: %s", errNotSettled, t.Name)
+		if !record.IsTerminalTask(t.Rec.State()) {
+			select {
+			case <-t.Done():
+			case <-time.After(settleTimeout):
+				return fmt.Errorf("evo test: %s did not settle", t.Name)
 			}
-			time.Sleep(settlePoll)
 		}
-		deadline = time.Now().Add(settleTimeout)
 		if state := t.Rec.State(); !state.Succeeded() && state != record.Excluded {
 			failures = append(failures, fmt.Errorf("%w: %s %s", errNotSucceeded, t.Name, state))
 		}
 	}
-	r.followRecordAfterWait()
+	r.mu.Lock()
+	r.followRecordLocked()
+	r.mu.Unlock()
 	return errors.Join(failures...)
 }
 
@@ -680,11 +571,7 @@ func (r *Run) context() context.Context {
 func (r *Run) debug(message string, fields ...field) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.emitDebugLocked(message, fields, false)
-}
-
-func (r *Run) emitDebugLocked(message string, fields []field, force bool) {
-	r.emitDebugRecordLocked("DEBUG", message, fields, time.Time{}, force)
+	r.emitDebugRecordLocked("DEBUG", message, fields, time.Time{}, false)
 }
 
 func detailTail(c *record.Capture) ProblemOption {
