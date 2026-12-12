@@ -34,10 +34,15 @@ func ExampleRun() {
 // A Task is one atomic promise. Verify short-circuits it when the world is
 // already right; Define carries the work.
 func ExampleTask() {
+	dir, cleanup := scratchDir()
+	defer cleanup()
 	var out bytes.Buffer
 	evo.Execute(context.Background(), quietRun(&out), func(ctx context.Context, r *evo.Run) error {
 		r.Task("create output directory").
-			Verify(func(context.Context) (bool, error) { return true, nil }).
+			Verify(func(context.Context) (bool, error) {
+				_, err := os.Stat(dir)
+				return err == nil, nil
+			}).
 			Define(func(context.Context) error { return errors.New("not reached: Verify already holds") })
 		return nil
 	})

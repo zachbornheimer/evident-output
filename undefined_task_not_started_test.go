@@ -2,27 +2,32 @@ package evo_test
 
 import (
 	"context"
+	evo "github.com/zachbornheimer/evident-output/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	evo "github.com/zachbornheimer/evident-output/v2"
 )
 
 // annotatedUndefined is one thing a caller can hang on a Task that has no
 // Define, and the CONTRACT.md §4 promise that none of it settles the Task.
 type annotatedUndefined struct {
 	name     string
-	annotate func(*evo.Task) *evo.Task
+	annotate func(*testing.T, *evo.Task) *evo.Task
 }
 
 var undefinedAnnotations = []annotatedUndefined{
-	{"bare", func(t *evo.Task) *evo.Task { return t }},
-	{"fact", func(t *evo.Task) *evo.Task { return t.Fact("k", "v") }},
-	{"summary", func(t *evo.Task) *evo.Task { return t.Summary("said something") }},
-	{"problem", func(t *evo.Task) *evo.Task { return t.Problem("heads up") }},
-	{"progress", func(t *evo.Task) *evo.Task { return t.Progress(3, 3) }},
-	{"verify", func(t *evo.Task) *evo.Task {
-		return t.Verify(func(context.Context) (bool, error) { return true, nil })
+	{"bare", func(_ *testing.T, task *evo.Task) *evo.Task { return task }},
+	{"fact", func(_ *testing.T, task *evo.Task) *evo.Task { return task.Fact("k", "v") }},
+	{"summary", func(_ *testing.T, task *evo.Task) *evo.Task { return task.Summary("said something") }},
+	{"problem", func(_ *testing.T, task *evo.Task) *evo.Task { return task.Problem("heads up") }},
+	{"progress", func(_ *testing.T, task *evo.Task) *evo.Task { return task.Progress(3, 3) }},
+	{"verify", func(t *testing.T, task *evo.Task) *evo.Task {
+		converged := filepath.Join(t.TempDir(), "converged")
+		return task.Verify(func(context.Context) (bool, error) {
+			_, err := os.Stat(converged)
+			return err == nil, nil
+		})
 	}},
 }
 
@@ -32,7 +37,7 @@ func undefinedRun(t *testing.T, annotation annotatedUndefined, output evo.Output
 	t.Helper()
 	return executeContract(context.Background(), t, evo.Config{Name: "undefined", Output: output},
 		func(_ context.Context, r *evo.Run) error {
-			stalled := annotation.annotate(r.Task("stalled"))
+			stalled := annotation.annotate(t, r.Task("stalled"))
 			r.Task("after").After(stalled).Define(func(context.Context) error { return nil })
 			return nil
 		})

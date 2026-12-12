@@ -2,6 +2,7 @@ package evo_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +15,10 @@ import (
 // "write in: wrote in.txt", where the task name only repeats what the effect already names.
 func TestMutatedBandUsesLedgerPhrasing(t *testing.T) {
 	inFile := filepath.Join(t.TempDir(), "in.txt")
+	branch := filepath.Join(t.TempDir(), "branch")
+	if err := os.WriteFile(branch, nil, 0o644); err != nil {
+		t.Fatalf("seed branch: %v", err)
+	}
 	run := executeContract(context.Background(), t,
 		evo.Config{Name: "band", Output: evo.Plain, State: evo.State{Dir: t.TempDir(), AppID: "contract"}},
 		func(_ context.Context, r *evo.Run) error {
@@ -22,7 +27,7 @@ func TestMutatedBandUsesLedgerPhrasing(t *testing.T) {
 			})
 			r.Task("branches").Define(func(ctx context.Context) error {
 				spec := evo.EffectSpec{Verb: evo.Delete, Object: "branch", Quantity: 1}
-				return evo.Effect(ctx, spec, func(context.Context) error { return nil })
+				return evo.Effect(ctx, spec, func(context.Context) error { return os.Remove(branch) })
 			})
 			r.Task("lint").Define(func(context.Context) error { return evo.Fail("lint failed") })
 			return nil

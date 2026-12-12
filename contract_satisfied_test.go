@@ -2,6 +2,7 @@ package evo_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	evo "github.com/zachbornheimer/evident-output/v2"
@@ -14,6 +15,8 @@ import (
 func TestAllCurrentOperationsSettleSatisfied(t *testing.T) {
 	w := newFreshnessWorld(t)
 	in, copied, generated := w.path("in.txt"), w.path("copy.txt"), w.path("generated.txt")
+	cache, warmed := w.path("cache.txt"), w.path("cache.txt.warm")
+	w.write(t, "cache.txt.warm", "warm\n")
 	w.write(t, "in.txt", "one\n")
 	withEffect := false
 	operations := func(ctx context.Context) error {
@@ -26,7 +29,9 @@ func TestAllCurrentOperationsSettleSatisfied(t *testing.T) {
 		if !withEffect {
 			return nil
 		}
-		return evo.Effect(ctx, evo.EffectSpec{Verb: evo.Update, Object: "cache", Quantity: 1}, func(context.Context) error { return nil })
+		return evo.Effect(ctx, evo.EffectSpec{Verb: evo.Update, Object: "cache", Quantity: 1}, func(context.Context) error {
+			return os.Rename(warmed, cache)
+		})
 	}
 
 	steps := []struct {

@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -39,11 +40,17 @@ func TestVerbIsAClosedSet(t *testing.T) {
 	})
 
 	t.Run("a Verb that is none of the three is refused", func(t *testing.T) {
+		branch := filepath.Join(t.TempDir(), "branch")
+		if err := os.WriteFile(branch, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 		var unknown evo.EffectSpec
 		unknown.Object, unknown.Quantity = "branch", 1
 		run := executeContract(context.Background(), t, evo.Config{Name: "verb", Output: evo.Plain}, func(_ context.Context, r *evo.Run) error {
 			r.Task("prune").Define(func(ctx context.Context) error {
-				return evo.Effect(ctx, unknown, func(context.Context) error { return nil })
+				return evo.Effect(ctx, unknown, func(context.Context) error {
+					return os.Remove(branch)
+				})
 			})
 			return nil
 		})

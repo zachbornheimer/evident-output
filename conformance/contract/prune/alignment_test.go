@@ -5,6 +5,8 @@ package prune_test
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,12 +30,21 @@ var asciiRows = []ledgerRow{
 
 func renderLedger(t *testing.T, dryRun bool, rows []ledgerRow) string {
 	t.Helper()
+	targets := make(map[string]string, len(rows))
+	for _, row := range rows {
+		dir := filepath.Join(t.TempDir(), row.subject)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatalf("create effect target for %q: %v", row.subject, err)
+		}
+		targets[row.subject] = dir
+	}
 	var buf bytes.Buffer
 	_ = evo.Execute(context.Background(), evo.Config{DryRun: dryRun, Name: "zq", Output: evo.Plain, Facades: evo.Facades{Stdout: &buf, Stderr: &buf}}, func(ctx context.Context, r *evo.Run) error {
 		for _, row := range rows {
+			target := targets[row.subject]
 			task := r.Task(row.subject)
 			task.Define(func(ctx context.Context) error {
-				return evo.Effect(ctx, row.spec, func(context.Context) error { return nil })
+				return evo.Effect(ctx, row.spec, func(context.Context) error { return os.RemoveAll(target) })
 			})
 		}
 		return nil

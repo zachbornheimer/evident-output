@@ -3,6 +3,8 @@ package evo_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,18 +15,31 @@ import (
 // has one shape however it was refused. Result.Err wraps ErrInvalidConfig, so errors.Is finds it, and the
 // Explanation states what was refused. Every refusal the contract lists must all take that shape.
 func TestEveryRefusedDeclarationWrapsErrInvalidConfig(t *testing.T) {
+	scratch := t.TempDir()
+	ref, staged := filepath.Join(scratch, "ref"), filepath.Join(scratch, "ref.lock")
+	branch, made := filepath.Join(scratch, "branch"), filepath.Join(scratch, "made")
+	seed := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(ref, "ref")
+	seed(staged, "updated")
+	seed(branch, "")
+
 	refusals := map[string]struct {
 		body    evo.RunFunc
 		refused string
 	}{
 		"duplicate sibling": {func(_ context.Context, r *evo.Run) error {
-			r.Task("build").Define(func(context.Context) error { return nil })
-			r.Task("build").Define(func(context.Context) error { return nil })
+			declareTask(r, "build")
+			declareTask(r, "build")
 			return nil
 		}, "duplicate task name"},
 		"declare inside Define": {func(_ context.Context, r *evo.Run) error {
 			r.Task("outer").Define(func(context.Context) error {
-				r.Task("inner").Define(func(context.Context) error { return nil })
+				declareChild(r)
 				return nil
 			})
 			return nil
@@ -32,14 +47,18 @@ func TestEveryRefusedDeclarationWrapsErrInvalidConfig(t *testing.T) {
 		"EffectSpec with Path and Resource": {func(_ context.Context, r *evo.Run) error {
 			r.Task("push").Define(func(ctx context.Context) error {
 				spec := evo.EffectSpec{Verb: evo.Update, Object: "ref", Quantity: 1, Path: "refs/heads", Resource: "remote"}
-				return evo.Effect(ctx, spec, func(context.Context) error { return nil })
+				return evo.Effect(ctx, spec, func(context.Context) error {
+					return os.Rename(staged, ref)
+				})
 			})
 			return nil
 		}, "sets both Path and Resource"},
 		"EffectSpec with Quantity 0": {func(_ context.Context, r *evo.Run) error {
 			r.Task("prune").Define(func(ctx context.Context) error {
 				spec := evo.EffectSpec{Verb: evo.Delete, Object: "branch", Quantity: 0}
-				return evo.Effect(ctx, spec, func(context.Context) error { return nil })
+				return evo.Effect(ctx, spec, func(context.Context) error {
+					return os.Remove(branch)
+				})
 			})
 			return nil
 		}, "Quantity must be > 0"},
@@ -61,8 +80,11 @@ func TestEveryRefusedDeclarationWrapsErrInvalidConfig(t *testing.T) {
 			return nil
 		}, `nil Define callback for task "nil"`},
 		"Compute on a Task with a Verify": {func(_ context.Context, r *evo.Run) error {
-			made := r.Task("make").Verify(func(context.Context) (bool, error) { return false, nil })
-			evo.Compute(made, func(context.Context) (int, error) { return 1, nil })
+			makeTask := r.Task("make").Verify(func(context.Context) (bool, error) {
+				_, err := os.Stat(made)
+				return err == nil, nil
+			})
+			evo.Compute(makeTask, func(context.Context) (int, error) { return 1, nil })
 			return nil
 		}, "Compute on a Task with a Verify"},
 	}
@@ -77,6 +99,18 @@ func TestEveryRefusedDeclarationWrapsErrInvalidConfig(t *testing.T) {
 			}
 		})
 	}
+}
+
+// declareTask declares one Task named name, so calling it twice makes the
+// duplicate sibling the run refuses.
+func declareTask(r *evo.Run, name string) {
+	r.Task(name).Define(func(context.Context) error { return nil })
+}
+
+// declareChild declares a Task while the caller's Define callback runs: a
+// Task is not a container, so the run refuses it.
+func declareChild(r *evo.Run) {
+	r.Task("inner").Define(func(context.Context) error { return nil })
 }
 
 // TestDefineNilSettlesItsRowNotStartedWithTheRefusal pins that a Task refused for Define(nil) reads as work the
@@ -99,14 +133,24 @@ func TestDefineNilSettlesItsRowNotStartedWithTheRefusal(t *testing.T) {
 // in the order recorded, while Conclusion.Explanation names the first. The two refusals the run body makes have
 // a fixed order; the one a Task callback makes lands whenever that callback runs, so only its presence is pinned.
 func TestResultErrJoinsEveryRefusal(t *testing.T) {
+	scratch := t.TempDir()
+	branch, made := filepath.Join(scratch, "branch"), filepath.Join(scratch, "made")
+	if err := os.WriteFile(branch, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	run := executeContract(context.Background(), t, evo.Config{Name: "refused", Output: evo.Plain}, func(_ context.Context, r *evo.Run) error {
-		r.Task("build").Define(func(context.Context) error { return nil })
-		r.Task("build").Define(func(context.Context) error { return nil })
-		made := r.Task("make").Verify(func(context.Context) (bool, error) { return false, nil })
-		evo.Compute(made, func(context.Context) (int, error) { return 1, nil })
+		declareTask(r, "build")
+		declareTask(r, "build")
+		makeTask := r.Task("make").Verify(func(context.Context) (bool, error) {
+			_, err := os.Stat(made)
+			return err == nil, nil
+		})
+		evo.Compute(makeTask, func(context.Context) (int, error) { return 1, nil })
 		r.Task("prune").Define(func(ctx context.Context) error {
 			spec := evo.EffectSpec{Verb: evo.Delete, Object: "branch", Quantity: 0}
-			return evo.Effect(ctx, spec, func(context.Context) error { return nil })
+			return evo.Effect(ctx, spec, func(context.Context) error {
+				return os.Remove(branch)
+			})
 		})
 		return nil
 	})

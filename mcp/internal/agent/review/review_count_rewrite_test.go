@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -84,10 +86,14 @@ func TestCountRewriteMatchesEffectPluralization(t *testing.T) {
 	units := []string{"tag", "branch", "entry", "child", "index", "box", "day", "stale origin/*", "package in .venv", "logs", "class"}
 	for _, unit := range units {
 		for _, quantity := range []int{1, 2, 8} {
+			target := filepath.Join(t.TempDir(), "cleanup-target")
+			if err := os.MkdirAll(target, 0o700); err != nil {
+				t.Fatalf("create effect target: %v", err)
+			}
 			var buf bytes.Buffer
 			evo.Execute(context.Background(), evo.Config{Output: evo.Plain, Facades: evo.Facades{Stderr: &buf}}, func(ctx context.Context, r *evo.Run) error {
 				r.Task("cleanup").Define(func(ctx context.Context) error {
-					return evo.Effect(ctx, evo.EffectSpec{Verb: evo.Delete, Object: unit, Quantity: quantity}, func(context.Context) error { return nil })
+					return evo.Effect(ctx, evo.EffectSpec{Verb: evo.Delete, Object: unit, Quantity: quantity}, func(context.Context) error { return os.RemoveAll(target) })
 				})
 				return nil
 			})
