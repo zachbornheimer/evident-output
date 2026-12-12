@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"strings"
 
@@ -30,14 +30,14 @@ func parseContractDir(args []string) (string, error) {
 		switch {
 		case a == "--dir":
 			if i+1 >= len(args) {
-				return "", fmt.Errorf("usage: evident-output contract [--dir PATH]")
+				return "", errors.New(usageContract)
 			}
 			i++
 			dir = args[i]
 		case strings.HasPrefix(a, "--dir="):
 			dir = strings.TrimPrefix(a, "--dir=")
 		default:
-			return "", fmt.Errorf("usage: evident-output contract [--dir PATH]")
+			return "", errors.New(usageContract)
 		}
 	}
 	if dir == "" {

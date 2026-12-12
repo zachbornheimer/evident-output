@@ -10,199 +10,230 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/change"
 )
 
-func TestCoalesce_SingleMatchingChanges_SuppressesTrailingConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "librarian", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
+type humanExpect struct {
+	contains    []string
+	excludes    []string
+	exactCounts map[string]int
+	minCounts   map[string]int
+}
 
-	out.Task("librarian").Define(engineEffectOf(change.EffectAdd, "file", 1))
+type coalesceCase struct {
+	name    string
+	runName string
+	plain   bool
+	dryRun  bool
+	discard bool
+	program func(*Run)
+	human   humanExpect
+	model   func(*testing.T, *Run)
+}
+
+func TestConclusionCoalescing(t *testing.T) {
+	for _, c := range conclusionCoalesceCases() {
+		t.Run(c.name, func(t *testing.T) {
+			assertCoalesceCase(t, c)
+		})
+	}
+}
+
+func conclusionCoalesceCases() []coalesceCase {
+	return []coalesceCase{
+		{
+			name:    "single matching change suppresses trailing conclusion",
+			runName: "librarian",
+			plain:   true,
+			program: func(out *Run) {
+				out.Task("librarian").Define(engineEffectOf(change.EffectAdd, "file", 1))
+			},
+			human: humanExpect{
+				contains:    []string{"added"},
+				exactCounts: map[string]int{"[changed]": 1},
+			},
+			model: requireHeadlineChanged,
+		},
+		{
+			name:    "single matching plan suppresses trailing conclusion",
+			runName: "librarian",
+			plain:   true,
+			dryRun:  true,
+			program: func(out *Run) {
+				out.Task("librarian").Define(effectOf(Update, "file", 1))
+			},
+			human: humanExpect{exactCounts: map[string]int{"[planned]": 1}},
+		},
+		{
+			name:    "change plus failure keeps conclusion",
+			runName: "librarian",
+			plain:   true,
+			program: func(out *Run) {
+				out.Task("librarian").Define(engineEffectOf(change.EffectAdd, "file", 7))
+				out.Task("placement").fail("not writable", On("arr/x"))
+			},
+			human: humanExpect{contains: []string{"[failed]", "[changed]"}},
+		},
+		{
+			name:    "multiple changes keep conclusion",
+			runName: "tool",
+			plain:   true,
+			program: func(out *Run) {
+				out.Task("files").Define(engineEffectOf(change.EffectAdd, "file", 1))
+				out.Task("manifest").Define(effectOf(Update, "entry", 1))
+			},
+			human: humanExpect{minCounts: map[string]int{"[changed]": 3}},
+		},
+		{
+			name:    "subject mismatch keeps conclusion",
+			runName: "tool",
+			plain:   true,
+			program: func(out *Run) {
+				out.Task("other-subject").Define(engineEffectOf(change.EffectAdd, "x", 1))
+			},
+			human: humanExpect{minCounts: map[string]int{"[changed]": 2}},
+		},
+		{
+			name:    "next command keeps conclusion",
+			runName: "tool",
+			plain:   true,
+			program: func(out *Run) {
+				effect := engineEffectOf(change.EffectAdd, "x", 1)
+				recordProblemBeforeEffect(out.Task("tool"), func(task *Task) {
+					task.Problem("working tree state not checked", nextCommand("git", "status"))
+				}, effect)
+			},
+			human: humanExpect{contains: []string{"git"}},
+		},
+		{
+			name:    "json keeps conclusion",
+			runName: "tool",
+			discard: true,
+			program: func(out *Run) {
+				out.Task("tool").Define(engineEffectOf(change.EffectAdd, "x", 1))
+			},
+			model: requireSnapshotChanged,
+		},
+		{
+			name:    "title without semantic report omits human conclusion",
+			runName: "zq",
+			plain:   true,
+			program: func(out *Run) {
+				out.println("zq v0.2.14")
+			},
+			human: humanExpect{excludes: []string{"[succeeded]", "[unchanged]"}},
+			model: requireHeadlineSucceeded,
+		},
+		{
+			name:    "single matching item omits repeated conclusion",
+			runName: "database",
+			plain:   true,
+			program: func(out *Run) {
+				succeed(out.Task("database"))
+			},
+			human: humanExpect{
+				excludes:    []string{"[succeeded]"},
+				exactCounts: map[string]int{"database": 1},
+			},
+		},
+		{
+			name:    "single item for broader subject keeps conclusion",
+			runName: "release v1.4",
+			plain:   true,
+			program: func(out *Run) {
+				out.Task("release signature").block("signature is missing")
+			},
+			human: humanExpect{contains: []string{"[refused]  release v1.4"}},
+		},
+		{
+			name:    "multiple items keep aggregate conclusion",
+			runName: "repository",
+			plain:   true,
+			program: func(out *Run) {
+				succeed(out.Task("working tree"))
+				succeed(out.Task("branches"))
+			},
+			human: humanExpect{contains: []string{"[succeeded]  repository"}},
+		},
+	}
+}
+
+func assertCoalesceCase(t *testing.T, c coalesceCase) {
+	t.Helper()
+	var buf bytes.Buffer
+	stderr := io.Writer(&buf)
+	if c.discard {
+		stderr = io.Discard
+	}
+	cfg := Config{Name: c.runName, DryRun: c.dryRun, Facades: Facades{Stderr: stderr}}
+	var out *Run
+	if c.plain {
+		cfg.Output = Plain
+		out = initRun(cfg, tuning{color: colorNever})
+	} else {
+		out = initRun(cfg)
+	}
+	t.Cleanup(func() { _ = out.close() })
+	c.program(out)
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
 	}
+	assertHuman(t, buf.String(), c.human)
+	if c.model != nil {
+		c.model(t, out)
+	}
+}
 
-	got := buf.String()
-	if strings.Count(got, "[changed]") != 1 {
-		t.Fatalf("want one [changed] band, got:\n%s", got)
+func assertHuman(t *testing.T, got string, want humanExpect) {
+	t.Helper()
+	for _, s := range want.contains {
+		if !strings.Contains(got, s) {
+			t.Fatalf("missing %q:\n%s", s, got)
+		}
 	}
-	if !strings.Contains(got, "added") {
-		t.Fatalf("missing body:\n%s", got)
+	for _, s := range want.excludes {
+		if strings.Contains(got, s) {
+			t.Fatalf("unexpected %q:\n%s", s, got)
+		}
 	}
-	// Structured model still has conclusion.
+	for needle, n := range want.exactCounts {
+		if gotN := strings.Count(got, needle); gotN != n {
+			t.Fatalf("%q count = %d, want %d:\n%s", needle, gotN, n, got)
+		}
+	}
+	for needle, n := range want.minCounts {
+		if gotN := strings.Count(got, needle); gotN < n {
+			t.Fatalf("%q count = %d, want at least %d:\n%s", needle, gotN, n, got)
+		}
+	}
+}
+
+func requireHeadlineChanged(t *testing.T, out *Run) {
+	t.Helper()
 	if out.conclusion().headline() != headlineChanged {
 		t.Fatalf("conclusion state = %v", out.conclusion().headline())
 	}
 }
 
-func TestCoalesce_SingleMatchingPlan_SuppressesTrailingConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "librarian", DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.Task("librarian").Define(effectOf(Update, "file", 1))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(buf.String(), "[planned]") != 1 {
-		t.Fatalf("want one [planned]:\n%s", buf.String())
+func requireHeadlineSucceeded(t *testing.T, out *Run) {
+	t.Helper()
+	if out.conclusion().headline() != headlineSucceeded {
+		t.Fatalf("title-only conclusion = %v, want %v", out.conclusion().headline(), headlineSucceeded)
 	}
 }
 
-func TestCoalesce_ChangedPlusFailure_KeepsConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "librarian", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.Task("librarian").Define(engineEffectOf(change.EffectAdd, "file", 7))
-	out.Task("placement").fail("not writable", On("arr/x"))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	got := buf.String()
-	if !strings.Contains(got, "[failed]") {
-		t.Fatalf("want failed conclusion:\n%s", got)
-	}
-	if !strings.Contains(got, "[changed]") {
-		t.Fatalf("want changes section:\n%s", got)
-	}
-}
-
-func TestCoalesce_MultipleChanges_KeepsConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "tool", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.Task("files").Define(engineEffectOf(change.EffectAdd, "file", 1))
-	out.Task("manifest").Define(effectOf(Update, "entry", 1))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	// Two section headers + trailing conclusion.
-	if strings.Count(buf.String(), "[changed]") < 3 {
-		t.Fatalf("want multi-section + conclusion:\n%s", buf.String())
-	}
-}
-
-func TestCoalesce_SubjectMismatch_KeepsConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "tool", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.Task("other-subject").Define(engineEffectOf(change.EffectAdd, "x", 1))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(buf.String(), "[changed]") < 2 {
-		t.Fatalf("mismatch should keep conclusion:\n%s", buf.String())
-	}
-}
-
-func TestCoalesce_NextCommand_KeepsConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "tool", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	// The Task stays unresolved until the Problem is recorded: a Problem on
-	// a settled Task is misuse, so the callback waits on a gate this test
-	// opens after Problem instead of racing the scheduler.
-	problemRecorded := make(chan struct{})
-	effect := engineEffectOf(change.EffectAdd, "x", 1)
-	tool := out.Task("tool")
-	tool.Define(func(ctx context.Context) error {
-		<-problemRecorded
-		return effect(ctx)
-	})
-	tool.Problem("working tree state not checked", nextCommand("git", "status"))
-	close(problemRecorded)
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	// Conclusion band carries next action — must remain (or action visible).
-	got := buf.String()
-	if !strings.Contains(got, "git") {
-		t.Fatalf("want next command visible:\n%s", got)
-	}
-}
-
-func TestCoalesce_JSONStillHasConclusion(t *testing.T) {
-	out := initRun(Config{Name: "tool", Facades: Facades{Stderr: io.Discard}})
-	t.Cleanup(func() { _ = out.close() })
-	out.Task("tool").Define(engineEffectOf(change.EffectAdd, "x", 1))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-	// Projection may suppress human footer; model retains conclusion + changes.
-	if out.conclusion().headline() != headlineChanged {
-		t.Fatalf("conclusion state = %v", out.conclusion().headline())
-	}
+func requireSnapshotChanged(t *testing.T, out *Run) {
+	t.Helper()
+	requireHeadlineChanged(t, out)
 	snap := out.snapshot()
 	if snap.Conclusion == nil || len(snap.Changes) != 1 {
 		t.Fatalf("snapshot must keep Conclusion and Changes: %#v", snap)
 	}
 }
 
-func TestCoalesce_TitleWithoutSemanticReport_OmitsHumanConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.println("zq v0.2.14")
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Contains(buf.String(), "[succeeded]") || strings.Contains(buf.String(), "[unchanged]") {
-		t.Fatalf("title alone must not fabricate a human conclusion:\n%s", buf.String())
-	}
-	if out.conclusion().headline() != headlineSucceeded {
-		t.Fatalf("title-only conclusion = %q, want ready (StateUnchanged was deleted, P1)", out.conclusion().headline())
-	}
-}
-
-func TestCoalesce_SingleMatchingItem_OmitsRepeatedConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "database", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	succeed(out.Task("database"))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Contains(buf.String(), "[succeeded]") {
-		t.Fatalf("matching item already carries the conclusion:\n%s", buf.String())
-	}
-	if strings.Count(buf.String(), "database") != 1 {
-		t.Fatalf("matching subject must render once:\n%s", buf.String())
-	}
-}
-
-func TestCoalesce_SingleItemForBroaderSubject_KeepsConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "release v1.4", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	out.Task("release signature").block("signature is missing")
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-
-	if !strings.Contains(buf.String(), "[refused]  release v1.4") {
-		t.Fatalf("broader subject conclusion adds information:\n%s", buf.String())
-	}
-}
-
-func TestCoalesce_MultipleItems_KeepsAggregateConclusion(t *testing.T) {
-	var buf bytes.Buffer
-	out := initRun(Config{Name: "repository", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
-	t.Cleanup(func() { _ = out.close() })
-
-	succeed(out.Task("working tree"))
-	succeed(out.Task("branches"))
-	if err := out.finish(); err != nil {
-		t.Fatal(err)
-	}
-
-	if !strings.Contains(buf.String(), "[succeeded]  repository") {
-		t.Fatalf("multiple results need an aggregate conclusion:\n%s", buf.String())
-	}
+func recordProblemBeforeEffect(task *Task, note func(*Task), effect func(context.Context) error) {
+	ready := make(chan struct{})
+	task.Define(func(ctx context.Context) error {
+		<-ready
+		return effect(ctx)
+	})
+	note(task)
+	close(ready)
 }

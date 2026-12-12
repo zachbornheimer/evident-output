@@ -86,7 +86,7 @@ func TestMCP_InitializeInstructionsDriveReviewLoop(t *testing.T) {
 
 func TestReviewToolDescriptionIsAutofixer(t *testing.T) {
 	var desc string
-	for _, tool := range toolList() {
+	for _, tool := range Tools.Advertised() {
 		if tool["name"] == "evident_output_review" {
 			desc, _ = tool["description"].(string)
 			break

@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// A repeated capture group keeps only its last id, so a slash-continued cite
-// needs two patterns: cite spans the whole cite, id every number inside it.
+// Repeated groups keep only the last capture, so cite and id are separate patterns.
 var (
 	contractSectionCite = regexp.MustCompile(`(?i)(?:§\s?|\bcontract(?:\.md)?\s+sections?\s+)(\d+(?:\.\d+)*(?:\s*/\s*§\s?\d+(?:\.\d+)*)*)`)
 	contractSectionID   = regexp.MustCompile(`\d+(?:\.\d+)*`)

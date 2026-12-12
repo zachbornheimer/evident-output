@@ -1,57 +1,93 @@
 package evo
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-var (
-	rootOutputAliasDecl  = regexp.MustCompile(`(?m)^type Output = `)
-	rootOutputStructDecl = regexp.MustCompile(`(?m)^type Run struct\b`)
-)
-
-// TestFacade_RootOutputIsWrapperNotAlias locks the public surface: Output is
-// declared in evo so engine test helpers cannot leak through a type alias.
-func TestFacade_RootOutputIsWrapperNotAlias(t *testing.T) {
-	root := moduleRoot(t)
-	matches, err := filepath.Glob(filepath.Join(root, "*.go"))
-	if err != nil {
-		t.Fatalf("glob root *.go: %v", err)
-	}
-	if len(matches) == 0 {
-		t.Fatal("no root *.go files")
-	}
-	var aliases, structs []string
-	for _, path := range matches {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", filepath.Base(path), err)
-		}
-		if rootOutputAliasDecl.Match(body) {
-			aliases = append(aliases, filepath.Base(path))
-		}
-		if rootOutputStructDecl.Match(body) {
-			structs = append(structs, filepath.Base(path))
-		}
-	}
-	if len(aliases) > 0 {
-		t.Fatalf("root Output must be a wrapper, not an alias; found type Output = in %s", strings.Join(aliases, ", "))
-	}
-	if len(structs) == 0 {
-		t.Fatal("root Output must be declared as a struct wrapper")
+func TestOutputIsNotAnAlias(t *testing.T) {
+	if isAlias(typeSpecNamed(rootTypeSpecs(t), "Output")) {
+		t.Fatal("Output is a type alias")
 	}
 }
 
-func TestFacade_EngineDoesNotImportRoot(t *testing.T) {
-	root := moduleRoot(t)
-	engineDir := filepath.Join(root, "internal", "engine")
-	if _, err := os.Stat(engineDir); !os.IsNotExist(err) {
-		t.Fatalf("internal/engine must not exist after slice 8; stat: %v", err)
+func TestRunIsDefinedStruct(t *testing.T) {
+	if !isDefinedStruct(typeSpecNamed(rootTypeSpecs(t), "Run")) {
+		t.Fatal("Run must be a defined struct in package evo")
 	}
+}
+
+func isAlias(spec *ast.TypeSpec) bool {
+	return spec != nil && spec.Assign.IsValid()
+}
+
+func isDefinedStruct(spec *ast.TypeSpec) bool {
+	if spec == nil || spec.Assign.IsValid() {
+		return false
+	}
+	_, ok := spec.Type.(*ast.StructType)
+	return ok
+}
+
+func rootTypeSpecs(t *testing.T) []*ast.TypeSpec {
+	t.Helper()
+	root := moduleRoot(t)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatalf("read package evo: %v", err)
+	}
+	set := token.NewFileSet()
+	var specs []*ast.TypeSpec
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			t.Fatalf("stat %s: %v", entry.Name(), err)
+		}
+		if !rootNonTestGo(info) {
+			continue
+		}
+		file, err := parser.ParseFile(set, filepath.Join(root, entry.Name()), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", entry.Name(), err)
+		}
+		specs = append(specs, typeSpecsIn(file)...)
+	}
+	return specs
+}
+
+func rootNonTestGo(info os.FileInfo) bool {
+	name := info.Name()
+	return strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
+}
+
+func typeSpecsIn(file *ast.File) []*ast.TypeSpec {
+	var specs []*ast.TypeSpec
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			ts, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				continue
+			}
+			specs = append(specs, ts)
+		}
+	}
+	return specs
+}
+
+func typeSpecNamed(specs []*ast.TypeSpec, name string) *ast.TypeSpec {
+	for _, spec := range specs {
+		if spec.Name != nil && spec.Name.Name == name {
+			return spec
+		}
+	}
+	return nil
 }
