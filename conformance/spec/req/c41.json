@@ -11,7 +11,7 @@
       },
       {
         "pkg": ".",
-        "run": "TestAPI018_LibraryDoesNotCallOsExit"
+        "run": "TestMainWith_BlockedExitOne"
       },
       {
         "pkg": ".",
@@ -28,7 +28,7 @@
     "tests": [
       {
         "pkg": ".",
-        "run": "TestAPI018_LibraryDoesNotCallOsExit"
+        "run": "TestExecuteHonoursCallerContext"
       },
       {
         "pkg": ".",
