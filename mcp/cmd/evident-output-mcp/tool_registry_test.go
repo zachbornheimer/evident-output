@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -25,7 +24,7 @@ var callableAliasNames = []string{
 
 func advertisedSet() map[string]bool {
 	out := map[string]bool{}
-	for _, tool := range toolList() {
+	for _, tool := range Tools.Advertised() {
 		name, _ := tool["name"].(string)
 		out[name] = true
 	}
@@ -33,36 +32,33 @@ func advertisedSet() map[string]bool {
 }
 
 // TestToolRegistryMatchesToolList splits advertised (tools/list) from
-// callable (validateArgs / tools/call). Advertised tools must have an
-// allowlist entry. Aliases may be callable without being advertised.
+// callable (tools/call). Advertised tools resolve to a visible handler.
+// Aliases stay callable and hidden.
 func TestToolRegistryMatchesToolList(t *testing.T) {
 	advertised := advertisedSet()
-	allowed := toolArgAllowlist()
 	for name := range advertised {
-		if _, ok := allowed[name]; !ok {
-			t.Errorf("tool %q is advertised by toolList but has no validateArgs entry", name)
+		tool, ok := Tools.Resolve(name)
+		if !ok || tool.Hidden || tool.Call == nil {
+			t.Errorf("tool %q is advertised but does not resolve to a visible handler", name)
+		}
+		if _, ok := tool.inputSchema()["properties"].(map[string]any); !ok {
+			t.Errorf("tool %q is advertised without an input schema", name)
 		}
 	}
 	for _, name := range callableAliasNames {
-		if _, ok := allowed[name]; !ok {
-			t.Errorf("alias %q must remain callable (validateArgs entry)", name)
+		tool, ok := Tools.Resolve(name)
+		if !ok || !tool.Hidden || tool.Call == nil {
+			t.Errorf("alias %q must remain callable and hidden", name)
 		}
 		if advertised[name] {
 			t.Errorf("alias %q must not appear in tools/list", name)
 		}
 	}
-	handlers := toolHandlers()
-	for name := range allowed {
-		if _, ok := handlers[name]; !ok {
-			t.Errorf("tool %q accepts arguments but has no handler", name)
-		}
-		if advertised[name] {
+	for _, tool := range Tools.tools {
+		if advertised[tool.Name] || tool.Hidden {
 			continue
 		}
-		isAlias := slices.Contains(callableAliasNames, name)
-		if !isAlias {
-			t.Errorf("validateArgs has an entry for %q, which is neither advertised nor an alias", name)
-		}
+		t.Errorf("tool %q is neither advertised nor hidden", tool.Name)
 	}
 }
 
@@ -70,16 +66,16 @@ func TestToolRegistryMatchesToolList(t *testing.T) {
 func TestNewMCPToolsAdvertised(t *testing.T) {
 	advertised := advertisedSet()
 	if len(advertised) != len(advertisedToolNames) {
-		t.Errorf("toolList advertised %d tools, want %d: %v", len(advertised), len(advertisedToolNames), advertised)
+		t.Errorf("advertised %d tools, want %d: %v", len(advertised), len(advertisedToolNames), advertised)
 	}
 	for _, name := range advertisedToolNames {
 		if !advertised[name] {
-			t.Errorf("expected tool %q in toolList()", name)
+			t.Errorf("expected tool %q in tools/list", name)
 		}
 	}
 	for _, name := range callableAliasNames {
 		if advertised[name] {
-			t.Errorf("alias %q must not be advertised by toolList()", name)
+			t.Errorf("alias %q must not be advertised", name)
 		}
 	}
 }

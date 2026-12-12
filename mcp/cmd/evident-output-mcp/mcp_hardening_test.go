@@ -160,22 +160,18 @@ func TestMCP034_PanicContainedContinues(t *testing.T) {
 	}
 	t.Cleanup(func() { faultHook = nil })
 
-	// Drive through safeToolCall path used by the server.
+	// Drive through DispatchToolCall, the path the server uses.
 	var buf bytes.Buffer
-	// Capture writeRPC by temporarily not available — call safeToolCall which recovers.
-	// Instead exercise safeToolCall + handleToolCall directly via process-level is hard;
-	// call the functions that the server uses.
 	req := map[string]any{
 		"params": map[string]any{
 			"name":      "evident_output_list_guides",
 			"arguments": map[string]any{},
 		},
 	}
-	// safeToolCall writes to stdout — redirect via pipe is heavy; invoke recover path:
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				t.Fatalf("panic escaped safeToolCall: %v", r)
+				t.Fatalf("panic escaped DispatchToolCall: %v", r)
 			}
 		}()
 		// Redirect protocol writer for writeRPC/writeFramed
@@ -188,7 +184,7 @@ func TestMCP034_PanicContainedContinues(t *testing.T) {
 		outW = w
 		outMode = frameNDJSON
 		outMu.Unlock()
-		safeToolCall(1, req)
+		DispatchToolCall(1, req)
 		_ = w.Close()
 		outMu.Lock()
 		outW = prevW
@@ -218,7 +214,7 @@ func TestMCP034_PanicContainedContinues(t *testing.T) {
 	outW = w2
 	outMode = frameNDJSON
 	outMu.Unlock()
-	safeToolCall(2, req2)
+	DispatchToolCall(2, req2)
 	_ = w2.Close()
 	outMu.Lock()
 	outW = prevW2

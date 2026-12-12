@@ -1,11 +1,5 @@
 package main
 
-import "sync/atomic"
-
-// callCancelled is the call the stdio loop is serving. writeRPC refuses it
-// once the soft deadline passes, so a handler cannot emit a late result.
-var callCancelled atomic.Pointer[atomic.Bool]
-
 type toolReply struct {
 	summary string
 	schema  string
@@ -21,17 +15,17 @@ func replyError(message string) toolReply {
 	return toolReply{err: message}
 }
 
-func writeToolReply(id any, reply toolReply) {
+func toolResult(reply toolReply) any {
 	if reply.err != "" {
-		writeRPC(id, toolError(reply.err))
-		return
+		return toolError(reply.err)
 	}
-	body := map[string]any{"schema": reply.schema}
+	body := map[string]any{}
 	for key, value := range reply.fields {
 		body[key] = value
 	}
-	writeRPC(id, map[string]any{
+	body["schema"] = reply.schema
+	return map[string]any{
 		"content":           []map[string]any{{"type": "text", "text": reply.summary}},
 		"structuredContent": body,
-	})
+	}
 }

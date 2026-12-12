@@ -89,7 +89,7 @@ func f(task *evo.TaskHandle) {
 `
 	args := map[string]any{"source": src, "file": "main.go", "desired_version": "v1.1.0"}
 	msg := captureRPC(t, func() {
-		handleToolCall(1, map[string]any{
+		DispatchToolCall(1, map[string]any{
 			"params": map[string]any{
 				"name":      "evident_output_review",
 				"arguments": args,
@@ -101,7 +101,7 @@ func f(task *evo.TaskHandle) {
 		t.Fatalf("Task.Block must not be API-032 at a 1.1 desired_version: %s", raw)
 	}
 	current := captureRPC(t, func() {
-		handleToolCall(2, map[string]any{
+		DispatchToolCall(2, map[string]any{
 			"params": map[string]any{
 				"name":      "evident_output_review",
 				"arguments": map[string]any{"source": src, "file": "main.go"},
