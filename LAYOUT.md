@@ -25,9 +25,11 @@ mise.toml
 .gitignore
 .golangci.yml
 .markdownlint.json
+.markdownlint.yaml
 .github/
-.trunk/
+.specify/
 .grok/
+specs/
 evo.go
 run.go
 config.go
