@@ -68,7 +68,7 @@ func TestHumanLedgerRowsFollowTheirTaskAndEndLedgerIsComplete(t *testing.T) {
 	plain, _ := runPlain(t, Config{}, declareRootFileAfterContainer(t.TempDir()))
 
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.Height(24), testkit.NoColor())
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}},
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}},
 		tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	declareRootFileAfterContainer(t.TempDir())(out)
 	_ = out.close()

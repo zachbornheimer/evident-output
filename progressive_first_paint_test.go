@@ -35,7 +35,7 @@ func TestDoing_PlainModeEmitsTheFirstBeatBeforeTheTaskResolves(t *testing.T) {
 	const firstBeatBudget = 500 * time.Millisecond
 	var out syncBuffer
 	var payload syncBuffer
-	o := initRun(Config{Name: "zq", Facades: Facades{Stdout: &payload, Stderr: &out}}, tuning{visibilityDelay: DelayForTest(0)})
+	o := openRun(Config{Name: "zq", Facades: Facades{Stdout: &payload, Stderr: &out}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = o.close() })
 
 	start := time.Now()

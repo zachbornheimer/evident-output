@@ -43,7 +43,7 @@ func TestFailedFileWithProblemDrawsOneEvidenceTree(t *testing.T) {
 		spec.Mode = 0o644
 		cfg.State = State{Dir: t.TempDir()}
 		cfg.Facades.FS = fsys
-		out := initRun(cfg, tune)
+		out := openRun(cfg, tune)
 		t.Cleanup(func() { _ = out.close() })
 		return out, spec
 	}
@@ -92,7 +92,7 @@ func TestFailedFileWithProblemStatesFailureOnce(t *testing.T) {
 	spec, fsys := newFailedChmodFile(t, dir, "hook.sh")
 	spec.Mode = 0o644
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	declareFailedFileWithProblem(out, spec)
 	_ = out.finish()

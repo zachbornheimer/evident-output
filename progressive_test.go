@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	renderplain "github.com/zachbornheimer/evident-output/v2/internal/project/plain"
 	"github.com/zachbornheimer/evident-output/v2/testkit"
 )
 
@@ -14,7 +15,7 @@ import (
 // Spec §1 defining interaction + §17.5 "render immediately for terminal outcomes".
 func TestProgressive_ItemResolutionsStreamBeforeFinish(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	a := out.Task("working tree")
@@ -60,18 +61,15 @@ func TestProgressive_ItemResolutionsStreamBeforeFinish(t *testing.T) {
 	}
 	// Full snapshot still available for machines. FinalPlain is unexported
 	// (C8); reconstruct the same text RenderPlain produces.
-	rendered, err := renderPlain_1(out.snapshot(), plainOptions{width: 80, noColor: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plain := string(rendered); !strings.Contains(plain, "working tree") || !strings.Contains(plain, "[refused]") {
+	rendered := renderplain.Plain(out.snapshot(), 80, true, false, glyphsUnicode)
+	if plain := rendered; !strings.Contains(plain, "working tree") || !strings.Contains(plain, "[refused]") {
 		t.Fatalf("final plain incomplete:\n%s", plain)
 	}
 }
 
 func TestProgressive_LineStreamsImmediately(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.println("Dry-run: no changes will be made.")
@@ -83,7 +81,7 @@ func TestProgressive_LineStreamsImmediately(t *testing.T) {
 
 func TestProgressive_NoDoublePrintOnFinish(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	succeed(out.Task("once"))
 	_ = out.finish()
@@ -107,7 +105,7 @@ func TestProgressive_NoDoublePrintOnFinish(t *testing.T) {
 func TestProgressive_InteractiveNoDoublePrint(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
 	var primary bytes.Buffer
-	out := initRun(Config{Facades: Facades{Stderr: &primary, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Facades: Facades{Stderr: &primary, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("working tree"))
@@ -144,7 +142,7 @@ func TestProgressive_InteractiveNoDoublePrint(t *testing.T) {
 
 func TestProgressive_DebugStreamsOnce(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	out.dropDiagnosticForTest()
 	t.Cleanup(func() { _ = out.close() })
 	out.debugForTest("cache warm", field{Key: "dir", Value: "/tmp/x"})
@@ -160,7 +158,7 @@ func TestProgressive_DebugStreamsOnce(t *testing.T) {
 
 func TestProgressive_ColorOnImmediateResolve(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorAlways})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorAlways})
 	t.Cleanup(func() { _ = out.close() })
 	succeed(out.Task("working tree"))
 	if !strings.Contains(buf.String(), "\x1b[32m") {
@@ -178,7 +176,7 @@ func TestProgressive_FlushesBufferedWriters(t *testing.T) {
 	// bytes.Buffer has no Flush; use a thin flusher wrapper.
 	var inner bytes.Buffer
 	w := &flushBuffer{Buffer: &inner}
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: w}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: w}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	succeed(out.Task("a"))

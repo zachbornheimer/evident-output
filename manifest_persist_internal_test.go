@@ -18,7 +18,7 @@ import (
 // state and whose human stream is captured in the returned buffer.
 func manifestOutput(state string) (*Run, *bytes.Buffer) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, State: State{Dir: state}, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{color: colorNever})
 	return out, &buf
 }
 

@@ -22,7 +22,7 @@ func TestH2_Task_InstantCompletionDoesNotFlashSpinner(t *testing.T) {
 	)
 	clock := testkit.NewClock()
 
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(150 * time.Millisecond)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(150 * time.Millisecond)})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Task("dependencies")
@@ -61,7 +61,7 @@ func TestH17_Debug_MessageIsInsertedAboveLiveRegion(t *testing.T) {
 	// FixedClock freezes spinner glyphs for stable operation expectations.
 	fixed := TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	discard := io.Discard
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: discard, Stderr: discard, Clock: fixed, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: discard, Stderr: discard, Clock: fixed, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("dependencies")
@@ -100,7 +100,7 @@ func TestH20_Tasks_MultipleProgressRowsPreserveDeclarationOrder(t *testing.T) {
 	)
 
 	fixed := TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: fixed, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: fixed, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Group("dependencies")
@@ -144,7 +144,7 @@ func TestH21_Tasks_ScreenBudgetSelectsImportantRowsAndReportsOmission(t *testing
 		testkit.NoColor(),
 	)
 
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	dependencies := out.Group("dependencies")
@@ -184,7 +184,7 @@ func TestH22_Task_HighFrequencyProgressIsCoalesced(t *testing.T) {
 	)
 	clock := testkit.NewClock()
 
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	download := out.Task("download")
@@ -215,7 +215,7 @@ func TestLive_RepeatedStyledPhasesFitTerminalWidth(t *testing.T) {
 		testkit.Interactive(),
 		testkit.Width(columns),
 	)
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: TestClock{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("goimports check")

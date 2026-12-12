@@ -19,7 +19,7 @@ func runOf(ctx context.Context) (*graph.Scope[*change.Run], error) {
 // inside a Define callback the context's scope resolves to the Task actually
 // running and to the Run's own changes.
 func TestDefineScope_InsideCallbackNamesTheRunningTaskAndItsRun(t *testing.T) {
-	out := initRun(Config{})
+	out := openRun(Config{}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("scoped")
@@ -49,7 +49,7 @@ func TestDefineScope_InsideCallbackNamesTheRunningTaskAndItsRun(t *testing.T) {
 // reports ErrTaskClosed — the callback's own execution window is what "open"
 // means, not the Task's lifetime.
 func TestDefineScope_AfterCallbackReturnsErrTaskClosed(t *testing.T) {
-	out := initRun(Config{})
+	out := openRun(Config{}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("closes")

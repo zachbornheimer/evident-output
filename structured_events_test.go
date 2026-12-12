@@ -86,7 +86,7 @@ func assertTypesEqual(t *testing.T, got []string, want ...string) {
 // still contains.
 func TestWireEvents_SuccessOrdering(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	task.Define(func(context.Context) error { return nil })
 	_ = task.wait()
@@ -114,7 +114,7 @@ func TestWireEvents_SuccessOrdering(t *testing.T) {
 // task.finished carries resolution=already_satisfied.
 func TestWireEvents_AlreadySatisfiedSkipsDefinition(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	task.Verify(func(context.Context) (bool, error) { return true, nil })
 	task.Define(func(context.Context) error {
@@ -159,14 +159,14 @@ func TestWireEvents_FileOperationSkippedCurrent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "managed.txt")
 	spec := FileSpec{Path: path, Contents: []byte("desired")}
 
-	first := initRun(Config{State: State{Dir: state}})
+	first := openRun(Config{State: State{Dir: state}}, tuning{})
 	if err := runFileTask(t, first, "file", spec); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
 	_ = first.close()
 
 	var stdout nopFlushWriter
-	second := initRun(Config{Output: JSONL, State: State{Dir: state}, Facades: Facades{Stdout: &stdout}})
+	second := openRun(Config{Output: JSONL, State: State{Dir: state}, Facades: Facades{Stdout: &stdout}}, tuning{})
 	if err := runFileTask(t, second, "file", spec); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestWireEvents_FileOperationSkippedCurrent(t *testing.T) {
 // changed=true.
 func TestWireEvents_FileOperationStartedAndFinished(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &stdout}}, tuning{})
 	path := filepath.Join(t.TempDir(), "managed.txt")
 	spec := FileSpec{Path: path, Contents: []byte("desired")}
 	if err := runFileTask(t, out, "file", spec); err != nil {
@@ -250,7 +250,7 @@ func TestWireEvents_ExecOperationStartedAndFinished(t *testing.T) {
 	runner := &scriptedRunner{exitCode: 0}
 
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &stdout, Process: runner}})
+	out := openRun(Config{Output: JSONL, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: &stdout, Process: runner}}, tuning{})
 	spec := ExecSpec{executable: tool, Outputs: []string{"out.txt"}, Dir: dir}
 	runner.onRun = func() {
 		if err := os.WriteFile(outPath, []byte("built"), 0o644); err != nil {
@@ -296,7 +296,7 @@ func TestWireEvents_ExecOperationSkippedCurrent(t *testing.T) {
 	outPath := filepath.Join(dir, "out.txt")
 	spec := ExecSpec{executable: tool, Outputs: []string{"out.txt"}, Dir: dir}
 
-	first := initRun(Config{State: State{Dir: state}, Facades: Facades{Process: &scriptedRunner{exitCode: 0}}})
+	first := openRun(Config{State: State{Dir: state}, Facades: Facades{Process: &scriptedRunner{exitCode: 0}}}, tuning{})
 	if err := os.WriteFile(outPath, []byte("built"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestWireEvents_ExecOperationSkippedCurrent(t *testing.T) {
 	_ = first.close()
 
 	var stdout nopFlushWriter
-	second := initRun(Config{Output: JSONL, State: State{Dir: state}, Facades: Facades{Stdout: &stdout, Process: &scriptedRunner{exitCode: 0}}})
+	second := openRun(Config{Output: JSONL, State: State{Dir: state}, Facades: Facades{Stdout: &stdout, Process: &scriptedRunner{exitCode: 0}}}, tuning{})
 	if err := runExecTask(t, second, "build", spec); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestWireEvents_ExecOperationSkippedCurrent(t *testing.T) {
 
 func TestWireEvents_RunFinishedOnFailure(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	out.Task("build").fail("broken")
 	if err := out.finish(); err != nil {
 		t.Fatalf("Finish: %v", err)
@@ -360,7 +360,7 @@ func TestWireEvents_RunFinishedOnFailure(t *testing.T) {
 
 func TestWireEvents_RunFinishedOnCancel(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	out.cancel("interrupted")
 	_ = task
@@ -383,7 +383,7 @@ func TestWireEvents_RunFinishedOnCancel(t *testing.T) {
 func TestWireEvents_SeqStrictlyMonotonic_UnderConcurrentTasks(t *testing.T) {
 	const taskCount = 40
 	var stdout nopFlushWriter
-	out := initRun(Config{MaxConcurrency: 8, Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{MaxConcurrency: 8, Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 
 	var wg sync.WaitGroup
 	for i := range taskCount {
@@ -423,7 +423,7 @@ func TestWireEvents_SeqStrictlyMonotonic_UnderConcurrentTasks(t *testing.T) {
 // Output's own outputID, set once at Init and never reassigned).
 func TestWireEvents_RunIDStableAcrossAllLines(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	task.Define(func(context.Context) error { return nil })
 	_ = task.wait()
@@ -485,7 +485,7 @@ func decodeWireEventsWithRunID(t *testing.T, body string) []wireEventLineWithRun
 // plain/TTY reader can see. A JSONL consumer must get the same evidence.
 func TestWireEvents_ProblemRecordedCarriesDetailAndEvidenceTail(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	task.Problem("finding one", Detail("full detail text"))
 	task.Define(func(context.Context) error { return nil })
@@ -508,7 +508,7 @@ func TestWireEvents_ProblemRecordedCarriesDetailAndEvidenceTail(t *testing.T) {
 // the problem.recorded JSONL line, not just detail.
 func TestWireEvents_ProblemRecordedCarriesEvidenceTail(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("build")
 	tail := task.captureForTest()
 	_, _ = fmt.Fprintln(tail, "error: undefined symbol foo")
@@ -535,7 +535,7 @@ func TestWireEvents_ProblemRecordedCarriesEvidenceTail(t *testing.T) {
 // its summary.
 func TestWireEvents_ProblemRecordedCarriesItsProblemOptions(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	disk := out.Task("disk").Problem("disk nearly full", Code("W_DISK"), Detail("92% used"), location("/var", 0, 0))
 	succeed(disk)
 	if err := out.finish(); err != nil {
@@ -562,7 +562,7 @@ func TestWireEvents_ProblemRecordedCarriesItsProblemOptions(t *testing.T) {
 // projections.
 func TestWireEvents_VerificationObservedCarriesFacts(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("write launch agent")
 	task.Define(func(context.Context) error { return nil })
 
@@ -618,7 +618,7 @@ func TestWireEvents_VerificationObservedCarriesFacts(t *testing.T) {
 func TestWireEvents_VerificationObservedUsesSanitizedFacts(t *testing.T) {
 	const rawErr = "permission denied\x1b[31m\x07 (control bytes)"
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("write file")
 	task.Define(func(context.Context) error { return nil })
 
@@ -685,7 +685,7 @@ func (w *failAfterNWriter) Write(p []byte) (int, error) {
 // each Task.Problem call streams its own problem.recorded line.
 func TestWireEvents_ProblemAccumulationStreamsOneLinePerProblem(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout}}, tuning{})
 	task := out.Task("audit")
 	task.Problem("finding one", Code("A1"))
 	task.Problem("finding two", Code("A2"))
@@ -720,7 +720,7 @@ func TestWireEvents_ProblemAccumulationStreamsOneLinePerProblem(t *testing.T) {
 // reports a non-nil error escalating the run's exit code.
 func TestWireEvents_WriteFailureMidStream_FailsRunButKeepsEarlierLines(t *testing.T) {
 	w := &failAfterNWriter{n: 2}
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: w}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: w}}, tuning{})
 	task := out.Task("build")
 	task.Define(func(context.Context) error { return nil })
 	_ = task.wait()

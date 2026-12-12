@@ -11,7 +11,7 @@ import (
 
 func TestMainWith_SuccessExitZero(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		succeed(out.Task("working tree"))
 		return nil
@@ -26,7 +26,7 @@ func TestMainWith_SuccessExitZero(t *testing.T) {
 
 func TestMainWith_BlockedExitOne(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		out.Task("working tree").block("dirty")
 		return nil
@@ -38,7 +38,7 @@ func TestMainWith_BlockedExitOne(t *testing.T) {
 
 func TestMainWith_RunErrorMapsToFailedWhenCleanConclusion(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		succeed(out.Task("x"))
 		return errors.New("app boom")
@@ -57,7 +57,7 @@ func TestMainWith_RunErrorMapsToFailedWhenCleanConclusion(t *testing.T) {
 
 func TestMainWith_RunErrorDoesNotDuplicateWhenAlreadyFailed(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		out.Task("fetch").fail("network down", Detail("connection refused"))
 		return errors.New("network down")
@@ -93,7 +93,7 @@ func TestConfig_PipeWriterIsNoColor(t *testing.T) {
 	if isCharDevice(w) {
 		t.Fatal("pipe write end must not be a char device")
 	}
-	out := initRun(Config{Name: "pipe", Facades: Facades{Stdout: w, Stderr: w}})
+	out := openRun(Config{Name: "pipe", Facades: Facades{Stdout: w, Stderr: w}}, tuning{})
 	out.Task("x").fail("boom")
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestConfig_PipeWriterIsNoColor(t *testing.T) {
 // TestRun_FailedExitCodeIsTwo pins the failed run's exit code at ExitFailed (2).
 func TestRun_FailedExitCodeIsTwo(t *testing.T) {
 	var buf2 bytes.Buffer
-	out2 := initRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf2, Stderr: &buf2}}, tuning{color: colorNever})
+	out2 := openRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf2, Stderr: &buf2}}, tuning{color: colorNever})
 	code2 := out2.run(context.Background(), func(ctx context.Context, r *Run) error {
 		o := out2
 		o.Task("x").fail("boom")

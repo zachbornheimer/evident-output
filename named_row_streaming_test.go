@@ -40,7 +40,7 @@ func planFiles(task *Task, dir string, names ...string) {
 func TestNamedRow_StreamsAtTaskResolution_PlainProfile(t *testing.T) {
 	var buf bytes.Buffer
 	dir := t.TempDir()
-	out := initRun(Config{DryRun: true, Output: Plain, State: State{Dir: dir}, Facades: Facades{Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
+	out := openRun(Config{DryRun: true, Output: Plain, State: State{Dir: dir}, Facades: Facades{Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	planFiles(out.Task("go-task"), dir, "build.out")
@@ -79,7 +79,7 @@ func TestNamedRow_StreamsAtTaskResolution_InteractiveProfile(t *testing.T) {
 	// Title matches the task's own name so the single-matching-item
 	// conclusion-suppression rule (TestCoalesce_SingleMatchingPlan) applies —
 	// the only "[planned]" left to count is this task's own streamed row.
-	out := initRun(Config{Name: "go-task", DryRun: true, State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, FS: testkit.NewFileFS()}})
+	out := openRun(Config{Name: "go-task", DryRun: true, State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, FS: testkit.NewFileFS()}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	planFiles(out.Task("go-task"), dir, "build.out")
@@ -103,7 +103,7 @@ func TestNamedRow_StreamsAtTaskResolution_InteractiveProfile(t *testing.T) {
 func TestNamedRow_CapsPerTaskRowsWithExactOverflow(t *testing.T) {
 	var buf bytes.Buffer
 	dir := t.TempDir()
-	out := initRun(Config{DryRun: true, Output: Plain, State: State{Dir: dir}, Facades: Facades{Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
+	out := openRun(Config{DryRun: true, Output: Plain, State: State{Dir: dir}, Facades: Facades{Stderr: &buf, FS: testkit.NewFileFS()}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	const total = 500

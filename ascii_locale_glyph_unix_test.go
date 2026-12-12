@@ -23,7 +23,7 @@ func ptyRowsAfterOneTask(t *testing.T, output Output) string {
 	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "")
 	pty := newPtyScreen(t)
-	out := initRun(Config{Output: output, Facades: Facades{Stdout: pty.Stdout, Stderr: pty.Stderr}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Output: output, Facades: Facades{Stdout: pty.Stdout, Stderr: pty.Stderr}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	succeed(out.Task("install"))
 	if err := out.finish(); err != nil {

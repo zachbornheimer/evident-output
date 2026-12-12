@@ -14,7 +14,7 @@ import (
 
 func TestCaptureSuccessIsSilentByDefault(t *testing.T) {
 	var primary, diag bytes.Buffer
-	out := initRun(Config{Name: "brew", Facades: Facades{Stdout: &diag, Stderr: &primary}})
+	out := openRun(Config{Name: "brew", Facades: Facades{Stdout: &diag, Stderr: &primary}}, tuning{})
 	task := out.Task("brew")
 	output := task.capture()
 	_, _ = fmt.Fprintln(output, "Downloading bottle...")
@@ -38,7 +38,7 @@ func TestCaptureSuccessIsSilentByDefault(t *testing.T) {
 
 func TestTaskCapture_DetailTail_OnFail(t *testing.T) {
 	var primary, diag bytes.Buffer
-	out := initRun(Config{Name: "brew", Facades: Facades{Stdout: &diag, Stderr: &primary}})
+	out := openRun(Config{Name: "brew", Facades: Facades{Stdout: &diag, Stderr: &primary}}, tuning{})
 	upgrade := out.Task("brew packages")
 	output := upgrade.capture()
 	_, _ = fmt.Fprintln(output, "Error: bottle not found")
@@ -62,7 +62,7 @@ func TestTaskCapture_DetailTail_OnFail(t *testing.T) {
 
 func TestCaptureSeparateStreamsDoNotMergePartialLines(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("cmd")
 	output := task.capture()
 	_, _ = io.WriteString(output.Stdout(), "download")
@@ -86,7 +86,7 @@ func TestCaptureSeparateStreamsDoNotMergePartialLines(t *testing.T) {
 
 func TestCapture_RingBoundsAndTruncation(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("x")
 	output := task.capture(KeepLastLinesForTest(3))
 	for i := range 10 {
@@ -104,7 +104,7 @@ func TestCapture_RingBoundsAndTruncation(t *testing.T) {
 
 func TestRunErrorCannotRenderReady(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "tool", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "tool", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		return fmt.Errorf("database unavailable")
 	}).ExitCode()
@@ -121,7 +121,7 @@ func TestRunErrorCannotRenderReady(t *testing.T) {
 
 func TestRunErrorOutranksBlockedConclusion(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "tool", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "tool", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	code := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		o := out
 		o.Task("policy").block("not permitted")
@@ -144,7 +144,7 @@ func TestConfig_PipeAndDiagnosticsWired(t *testing.T) {
 	defer func() { _ = w.Close() }()
 
 	var stdout bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Name: "tool", Output: Plain, Facades: Facades{Stdout: &stdout, Stderr: w}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Name: "tool", Output: Plain, Facades: Facades{Stdout: &stdout, Stderr: w}}, tuning{color: colorNever})
 	out.debugForTest("diag-line")
 	out.Task("gate").block("dirty")
 	if err := out.finish(); err != nil {
@@ -163,7 +163,7 @@ func TestConfig_PipeAndDiagnosticsWired(t *testing.T) {
 
 func TestDebug_ReachesStderrOnceAndNeverStdout(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{color: colorNever})
 	out.debugForTest("internal only")
 	succeed(out.Task("ok"))
 	if err := out.finish(); err != nil {
@@ -179,7 +179,7 @@ func TestDebug_ReachesStderrOnceAndNeverStdout(t *testing.T) {
 
 func TestDetailTailIncludesUnterminatedStderr(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "git", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "git", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("fetch")
 	output := task.capture()
 	// No trailing newline — the usual subprocess final message shape.
@@ -203,7 +203,7 @@ func TestDetailTailIncludesUnterminatedStderr(t *testing.T) {
 
 func TestRootCloseFlushesEveryCaptureStream(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("cmd")
 	output := task.capture()
 	_, _ = io.WriteString(output.Stdout(), "stdout-partial")
@@ -227,7 +227,7 @@ func TestRootCloseFlushesEveryCaptureStream(t *testing.T) {
 
 func TestEmptySeesPendingCaptureContent(t *testing.T) {
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("cmd")
 	output := task.capture()
 	if !output.Empty() {
@@ -249,7 +249,7 @@ func TestCaptureTruncateUTF8Safe(t *testing.T) {
 	line := b.String()
 
 	var primary bytes.Buffer
-	out := initRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}})
+	out := openRun(Config{Name: "t", Facades: Facades{Stdout: &primary, Stderr: &primary}}, tuning{})
 	task := out.Task("x")
 	output := task.capture()
 	_, _ = io.WriteString(output, line+"\n")
@@ -272,7 +272,7 @@ func TestCaptureTruncateUTF8Safe(t *testing.T) {
 // still populates DetailTail without a separate writer or Mirror.
 func TestCapture_StderrOnlyFeedsDetailTail(t *testing.T) {
 	var primary, diag bytes.Buffer
-	out := initRun(Config{Name: "lint", Output: Plain, Facades: Facades{Stdout: &diag, Stderr: &primary}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "lint", Output: Plain, Facades: Facades{Stdout: &diag, Stderr: &primary}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("golangci-lint")

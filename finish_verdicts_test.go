@@ -16,7 +16,7 @@ import (
 // (evo-rec.md partial-truth rules).
 func TestFinishEndsUndefinedTasksNotStarted(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 
 	narrated := out.Task("download")
 	narrated.Doing("fetching")

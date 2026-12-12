@@ -3,20 +3,22 @@ package evo
 import (
 	"fmt"
 	"io"
+
+	"github.com/zachbornheimer/evident-output/v2/internal/process"
 )
 
 // ExampleRedactor redacts sensitive values before journal, Capture
 // retention, and human rendering.
 func ExampleRedactor() {
-	var r Redactor = noopRedactor_1{}
+	var r Redactor = process.NoopRedactor{}
 	fmt.Println(r.RedactString("token=abc123"))
 	// Output:
 	// token=abc123
 }
 
-// ExampleNoopRedactor leaves strings unchanged — the default Redactor.
-func ExampleNoopRedactor() {
-	var r noopRedactor_1
+// ExampleRedactor_noop leaves strings unchanged — the default Redactor.
+func ExampleRedactor_noop() {
+	var r Redactor = process.NoopRedactor{}
 	fmt.Println(r.RedactString("token=abc123"))
 	// Output:
 	// token=abc123
@@ -28,16 +30,6 @@ func ExampleIsCharDevice() {
 	fmt.Println(isCharDevice(io.Discard))
 	// Output:
 	// false
-}
-
-// ExamplePluralize formats a quantity with its singular noun pluralized
-// when the quantity isn't exactly one.
-func ExamplePluralize() {
-	fmt.Println(pluralize(1, "branch"))
-	fmt.Println(pluralize(3, "branch"))
-	// Output:
-	// branch
-	// branches
 }
 
 // ExampleTruncateNames bounds a name list to visible entries, summarizing

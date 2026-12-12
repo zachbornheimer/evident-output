@@ -14,7 +14,7 @@ import (
 func renderFactTask(t *testing.T, verbose bool, resolve func(*Task)) (string, *Run) {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	task := out.Task("worktrees")
 	task.Fact("on disk", "508.8 MB")
@@ -57,7 +57,7 @@ const runFactRule = "Run Facts print under the Summary at normal verbosity; Task
 func TestRunFactsPrintAndTaskFactsHide(t *testing.T) {
 	render := func(verbose bool) string {
 		var buf bytes.Buffer
-		out := initRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+		out := openRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 		t.Cleanup(func() { _ = out.close() })
 		out.Summary("release 1.4")
 		out.Fact("branch", "main")

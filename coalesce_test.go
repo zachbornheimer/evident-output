@@ -166,9 +166,9 @@ func assertCoalesceCase(t *testing.T, c coalesceCase) {
 	var out *Run
 	if c.plain {
 		cfg.Output = Plain
-		out = initRun(cfg, tuning{color: colorNever})
+		out = openRun(cfg, tuning{color: colorNever})
 	} else {
-		out = initRun(cfg)
+		out = openRun(cfg, tuning{})
 	}
 	t.Cleanup(func() { _ = out.close() })
 	c.program(out)

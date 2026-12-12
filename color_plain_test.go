@@ -11,7 +11,7 @@ import (
 // succeeds, and its "!" attention glyph is where the yellow color lives.
 func TestPlain_ColorOnByDefault(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorAlways})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorAlways})
 	succeed(out.Task("ok"))
 	out.Task("bad").fail("x")
 	warn := out.Task("warn")
@@ -39,7 +39,7 @@ func TestPlain_ColorOnByDefault(t *testing.T) {
 
 func TestPlain_NoColorSuppressesSGR(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	succeed(out.Task("ok"))
 	out.Task("bad").fail("x")
 	if err := out.finish(); err != nil {

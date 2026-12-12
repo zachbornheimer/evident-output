@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	renderplain "github.com/zachbornheimer/evident-output/v2/internal/project/plain"
 )
 
 // TestHumanProblemList_IsBounded pins the plain-projection omission rule
@@ -26,11 +28,7 @@ func TestHumanProblemList_IsBounded(t *testing.T) {
 		},
 	}
 
-	out, err := renderPlain_1(snap, plainOptions{noColor: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(out)
+	got := renderplain.Plain(snap, 0, true, false, glyphsUnicode)
 	if !strings.Contains(got, "and 3 more failures") {
 		t.Fatalf("want omission line:\n%s", got)
 	}

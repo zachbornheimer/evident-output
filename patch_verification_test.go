@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
+	"github.com/zachbornheimer/evident-output/v2/internal/record"
 	"github.com/zachbornheimer/evident-output/v2/testkit/wireschema"
 )
 
@@ -66,7 +68,7 @@ func TestPatch_FileVerification_SurvivesEncodeRun(t *testing.T) {
 	}
 	const diff = "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-draft\n+final\n"
 
-	out := initRun(Config{State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	out := openRun(Config{State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	result := out.run(context.Background(), func(ctx context.Context, r *Run) error {
 		task := out.Task("finalize notes")
 		task.Define(func(ctx context.Context) error {
@@ -80,8 +82,8 @@ func TestPatch_FileVerification_SurvivesEncodeRun(t *testing.T) {
 	})
 
 	var body bytes.Buffer
-	if err := writeJSON(&body, result); err != nil {
-		t.Fatalf("WriteJSON: %v", err)
+	if err := wire.WriteRun(&body, record.Result{Conclusion: asRecordConclusion(result.Conclusion)}); err != nil {
+		t.Fatalf("WriteRun: %v", err)
 	}
 
 	schema, err := fs.ReadFile(repoRoot, "schema/run.v3.json")

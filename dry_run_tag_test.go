@@ -10,7 +10,7 @@ import (
 func TestDryRun_KeepsItsTag(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "zq", DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "zq", DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	branches := out.Task("branches")
 	branches.Define(effectOf(Delete, "local tip", 8))
 	if err := out.finish(); err != nil {

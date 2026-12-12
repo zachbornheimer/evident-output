@@ -30,7 +30,11 @@ func TestGraphSettle_EventsShowASettleTheListenerHasNotDelivered(t *testing.T) {
 	defer releaseBlocker()
 	defer o.rec.Release()
 
-	seen := slices.ContainsFunc(o.events(), func(e recEvent) bool {
+	o.mu.Lock()
+	o.followRecordLocked()
+	journal := o.rec.Events(o.cfg.maxEvents)
+	o.mu.Unlock()
+	seen := slices.ContainsFunc(journal, func(e recEvent) bool {
 		return e.EntityID == queued.id && e.Type == "task.not_started"
 	})
 
@@ -51,7 +55,11 @@ func TestGraphSettle_AnOutputWrittenAfterAnInternalSettleIsJournaledAfterIt(t *t
 	_ = o.finish()
 
 	var order []string
-	for _, e := range o.events() {
+	o.mu.Lock()
+	o.followRecordLocked()
+	journal := o.rec.Events(o.cfg.maxEvents)
+	o.mu.Unlock()
+	for _, e := range journal {
 		if e.Type == "message.emitted" || (e.EntityID == queued.id && e.Type == "task.not_started") {
 			order = append(order, e.Type)
 		}

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/zachbornheimer/evident-output/v2/internal/change"
+	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
+	"github.com/zachbornheimer/evident-output/v2/internal/record"
 )
 
 // The presentation contracts zq's prune needs from the renderer (Evident
@@ -16,13 +18,13 @@ import (
 // decides which rows deserve a line.
 
 func newPlainOutput(buf *bytes.Buffer, dryRun bool) *Run {
-	return initRun(Config{Name: "prune", DryRun: dryRun, Output: Plain, Facades: Facades{Stderr: buf}}, tuning{color: colorNever})
+	return openRun(Config{Name: "prune", DryRun: dryRun, Output: Plain, Facades: Facades{Stderr: buf}}, tuning{color: colorNever})
 }
 
 func machineDocument(t *testing.T, out *Run) string {
 	t.Helper()
 	var doc bytes.Buffer
-	if err := writeJSON(&doc, Result{Conclusion: out.conclusion()}); err != nil {
+	if err := wire.WriteRun(&doc, record.Result{Conclusion: asRecordConclusion(out.conclusion())}); err != nil {
 		t.Fatal(err)
 	}
 	return doc.String()
@@ -89,7 +91,7 @@ func TestPruneContract_ZeroInformationNoWorkRowIsHiddenFromHumanOutputOnly(t *te
 
 func TestPruneContract_JSONLStreamKeepsEveryTaskAndTheGroup(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "prune", Output: JSONL, Facades: Facades{Stdout: &buf}})
+	out := openRun(Config{Name: "prune", Output: JSONL, Facades: Facades{Stdout: &buf}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	group := out.Group("categories")

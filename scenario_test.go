@@ -43,7 +43,7 @@ import (
 //     inline "! kept" lines are evidence, not a "· warned" outcome marker.
 func TestScenario_DryRunPlanOnly(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{DryRun: true, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{DryRun: true, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	// All three declared up front, matching the real CLI's three
@@ -97,7 +97,7 @@ func TestScenario_DryRunPlanOnly(t *testing.T) {
 // conclusion band, which the mockup's frame simply did not also transcribe.
 func TestScenario_NothingToClean(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "prune", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "prune", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	branches := out.Task("branches")
@@ -162,7 +162,7 @@ func TestScenario_PartialFailure(t *testing.T) {
 	// directory (spec §11.3) — without it, File's default
 	// manifest path is derived from the real machine cache dir and
 	// can contend with any other concurrently running File caller.
-	out := initRun(Config{
+	out := openRun(Config{
 		Output:  Plain,
 		State:   State{Dir: t.TempDir()},
 		Facades: Facades{FS: fsys, Stdout: io.Discard, Stderr: &buf},
@@ -205,7 +205,7 @@ func TestScenario_Stress(t *testing.T) {
 	spec, fsys := newFailedChmodFile(t, dir, displayPath)
 
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, FS: fsys}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	deploy := out.Group("deploy production")
@@ -272,7 +272,7 @@ func TestScenario_Stress(t *testing.T) {
 // use the same glyph for two different states, which the spec resolves.
 func TestScenario_CancelledAfterMutation(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "prune", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "prune", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	out.Task("branches") // never touched: still Pending when Cancel hits.
@@ -343,7 +343,7 @@ func TestScenario_AlreadySatisfied(t *testing.T) {
 func renderV8AlreadySatisfied(t *testing.T, verbose bool) string {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Verbose: verbose, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	// Spec §19's suffix is ResolutionAlreadySatisfied, produced only by a
@@ -389,7 +389,7 @@ func TestScenario_StressLive(t *testing.T) {
 
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
 	clock := testkit.NewClock()
-	out := initRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen, FS: fsys}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+	out := openRun(Config{State: State{Dir: t.TempDir()}, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen, FS: fsys}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	t.Cleanup(func() { _ = out.close() })
 
 	deploy := out.Group("deploy production")
@@ -472,7 +472,7 @@ func TestScenario_DependencyInstall(t *testing.T) {
 	// (default 20fps/50ms) that would otherwise drop the second of two
 	// back-to-back Doing/Progress calls made at the same fake-clock
 	// instant, and this golden asserts the frame that follows both.
-	out := initRun(Config{Facades: Facades{Clock: clock, Terminal: screen, Stdout: io.Discard, Stderr: io.Discard}},
+	out := openRun(Config{Facades: Facades{Clock: clock, Terminal: screen, Stdout: io.Discard, Stderr: io.Discard}},
 		tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	t.Cleanup(func() { _ = out.close() })
 
@@ -525,7 +525,7 @@ func firstRune(s string) string {
 func TestScenario_LiveParallelPrune(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
 	clock := testkit.NewClock()
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	t.Cleanup(func() { _ = out.close() })
 
 	branches := out.Task("branches").startForTest()
@@ -569,7 +569,7 @@ func TestScenario_LiveParallelPrune(t *testing.T) {
 func TestScenario_GenericSuccessPlusActiveWork(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
 	clock := testkit.NewClock()
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: clock, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	t.Cleanup(func() { _ = out.close() })
 
 	agent := out.Group("launch agent")

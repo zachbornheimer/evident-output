@@ -11,38 +11,10 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/freshness"
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
 	"github.com/zachbornheimer/evident-output/v2/internal/misuse"
-	"github.com/zachbornheimer/evident-output/v2/internal/process"
 	"github.com/zachbornheimer/evident-output/v2/internal/project"
-	"github.com/zachbornheimer/evident-output/v2/internal/project/live"
-	renderplain "github.com/zachbornheimer/evident-output/v2/internal/project/plain"
-	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
 	"github.com/zachbornheimer/evident-output/v2/internal/terminal"
 )
-
-// initRun builds a Run through the one constructor Execute and Main use, with t's settings when given.
-// Every caller is a package evo test, so production never compiles it.
-func initRun(cfg Config, t ...tuning) *Run {
-	var tune tuning
-	if len(t) > 0 {
-		tune = t[0]
-	}
-	return openRun(cfg, tune)
-}
-
-// swapLookupEnv replaces the process-environment facade. The test that races it injects a map instead of
-// os.Setenv and restores through the returned function.
-func swapLookupEnv(fn func(string) string) func() {
-	lookupEnvMu.Lock()
-	prev := lookupEnvFn
-	lookupEnvFn = fn
-	lookupEnvMu.Unlock()
-	return func() {
-		lookupEnvMu.Lock()
-		lookupEnvFn = prev
-		lookupEnvMu.Unlock()
-	}
-}
 
 // Hooks only tests reach: observation, drivers and aliases moved out of
 // production so the shipped package carries no test-only code.
@@ -99,17 +71,11 @@ func (r *Run) run(ctx context.Context, run RunFunc) Result {
 	return runInterruptible(ctx, r, run)
 }
 
-func renderPlain_1(s snapshot, opts plainOptions) ([]byte, error) {
-	return renderPlain(s, opts)
-}
-
 func fSPath(path string) fingerprint { return freshness.FSPath(path) }
 
 func (t *Task) captureForTest(opts ...captureOption) *record.Capture {
 	return t.capture(opts...)
 }
-
-func (r *Run) events() []recEvent { return r.copyEvents() }
 
 func (r *Run) debugForTest(message string, fields ...field) {
 	r.debug(message, fields...)
@@ -149,85 +115,10 @@ func value(name string, v any) fingerprint { return freshness.Value(name, v) }
 // implementation is a semantic input to that Task's result.
 func app() fingerprint { return freshness.App() }
 
-// colorLevel describes terminal color support. Unexported: detectCapabilities is its only caller.
-type colorLevel int
-
-const (
-	colorNone colorLevel = iota
-	colorBasic
-	color256
-	colorTrue
-)
-
-// capabilityProfile holds terminal capability facts. Unexported.
-type capabilityProfile struct {
-	Interactive bool
-	Color       colorLevel
-	Unicode     bool
-	Width       int
-	Height      int
-	NoColor     bool
-}
-
-// detectCapabilities builds a profile
-// hints. Unexported (C8: no external caller). It does not read the real
-// environment in the core package without injection; callers pass
-// NoColor/Width/Plain options instead.
-func detectCapabilities(opts ...option) capabilityProfile {
-	var c Config
-	var t tuning
-	for _, o := range opts {
-		if o != nil {
-			o(&c, &t)
-		}
-	}
-	cfg := resolveConfig(c, t)
-	p := capabilityProfile{
-		Interactive: !cfg.plain,
-		Unicode:     true,
-		Width:       cfg.width,
-		Height:      24,
-		NoColor:     cfg.noColor,
-		Color:       colorBasic,
-	}
-	// Plain/non-interactive still allow semantic color on final reports unless NoColor.
-	if cfg.noColor {
-		p.Color = colorNone
-	}
-	if cfg.terminal != nil {
-		if ls := live.SurfaceOf(cfg.terminal); ls != nil {
-			p.Width = ls.Columns()
-			p.Height = ls.Rows()
-			p.Interactive = ls.IsInteractive() && p.Interactive
-		}
-	}
-	return p
-}
-
-// Pluralize returns the plural spelling of singular when quantity != 1 (an
-// irregular table for the common exceptions, else the regular English
-// +s/+es/+ies rule), and singular unchanged when quantity == 1 — the
-// object-pluralization counterpart to the ledger's verb tense, so a
-// mutation call site stops writing its own singular/plural noun() switch:
-//
-//	worktrees.Remove(n, evo.Pluralize(n, "worktree")) // "1 worktree" / "2 worktrees"
-//
-// A glob/path/symbol object ("stale origin/*", "*.tmp") renders unchanged at
-// any quantity instead of blindly gaining a trailing "s" ("stale origin/*s")
-// the +s/+es/+ies rule was never designed to produce.
-func pluralize(quantity int64, singular string) string {
-	return project.Pluralize(quantity, singular)
-}
-
 // Err returns the first recorded misuse error, if any.
 func (r *Run) err() error {
 	return r.firstMisuse()
 }
-
-// noopRedactor leaves strings unchanged.
-type noopRedactor = process.NoopRedactor
-
-type noopRedactor_1 = noopRedactor
 
 type (
 	effectRecord = record.EffectRecord
@@ -240,55 +131,6 @@ type (
 	// (spec §11.1). Implementations must not mutate the world.
 	fingerprint = freshness.Fingerprint
 )
-
-// WriteJSON serializes result as the stable v2 "evo.run" wire document plus
-// one trailing newline (schema/run.v3.json) — the HTTP/embedding counterpart of
-// JSON Output's automatic Stdout write. It never serializes internal
-// snapshots directly, and applies the same redaction Result's Conclusion
-// already carries. HTTP status (or any other transport-level outcome) is
-// the embedding application's own concern; Evo's outcome/exit semantics
-// stay in the body (Conclusion.State/ExitCode).
-func writeJSON(w io.Writer, result Result) error {
-	body, err := wire.EncodeRun(record.Result{Conclusion: asRecordConclusion(result.Conclusion), Err: result.Err}, wire.Release)
-	if err != nil {
-		return fmt.Errorf("evo: encode evo.run document: %w", err)
-	}
-	body = append(body, '\n')
-	_, err = w.Write(body)
-	return err
-}
-
-// copyEvents is a copy of the durable events (v0.1 journal), current with the
-// record: every settle the graph made is journaled before it is read.
-func (r *Run) copyEvents() []recEvent {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.followRecordLocked()
-	return r.rec.Events(r.cfg.maxEvents)
-}
-
-// PlainOptions configures pure plain projection (§25.4).
-type plainOptions struct {
-	width   int
-	noColor bool
-	// Verbose additionally emits per-reason name lists under a task's skip/keep
-	// taxonomy line. Counts and the reason partition always render; Verbose
-	// only adds the bounded (TruncateNames) name detail.
-	verbose bool
-	// Glyphs selects the state-glyph vocabulary. Plain projection has no live
-	// TTY to detect, so GlyphsAuto (the default) resolves to GlyphsUnicode —
-	// callers rendering off a known non-UTF-8 destination pass GlyphsASCII.
-	glyphs glyphProfile
-}
-
-// RenderPlain projects a snapshot to plain text without terminal ownership.
-func renderPlain(s snapshot, opts plainOptions) ([]byte, error) {
-	glyphs := opts.glyphs
-	if glyphs == glyphsAuto {
-		glyphs = glyphsUnicode
-	}
-	return []byte(renderplain.Plain(s, opts.width, opts.noColor, opts.verbose, glyphs)), nil
-}
 
 // Snapshot returns an immutable copy of current state.
 func (r *Run) snapshot() snapshot {

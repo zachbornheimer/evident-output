@@ -30,7 +30,11 @@ func TestSnapshotFollowsASettleTheListenerHasNotHeardYet(t *testing.T) {
 		t.Error("the snapshot's version did not move for the settle")
 	}
 	settledEvents := 0
-	for _, e := range out.copyEvents() {
+	out.mu.Lock()
+	out.followRecordLocked()
+	journal := out.rec.Events(out.cfg.maxEvents)
+	out.mu.Unlock()
+	for _, e := range journal {
 		if e.Type == "task.failed" && e.EntityID == task.id {
 			settledEvents++
 		}

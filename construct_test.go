@@ -11,7 +11,7 @@ import (
 func TestNew_ZeroConfig_Defaults(t *testing.T) {
 	// Redirect via Config writers so we do not touch the real TTY.
 	var outBuf, errBuf bytes.Buffer
-	out := initRun(Config{Facades: Facades{Stdout: &errBuf, Stderr: &outBuf}})
+	out := openRun(Config{Facades: Facades{Stdout: &errBuf, Stderr: &outBuf}}, tuning{})
 	succeed(out.Task("ok"))
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestNew_ZeroConfig_Defaults(t *testing.T) {
 
 func TestNew_PartialConfig_InheritsDefaults(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "bpp-csharp", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "bpp-csharp", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	succeed(out.Task("x"))
 	_ = out.finish()
 	if !strings.Contains(buf.String(), "bpp-csharp") {
@@ -38,7 +38,7 @@ func TestNew_PartialConfig_InheritsDefaults(t *testing.T) {
 // TestConfig_SubjectEmptyEmitsNothing proves the zero value is silent —
 // Config.Subject is opt-in, never a placeholder line.
 func TestConfig_SubjectEmptyEmitsNothing(t *testing.T) {
-	out := initRun(Config{Name: "repo-retire", Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Name: "repo-retire", Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	succeed(out.Task("scan"))
 	if err := out.finish(); err != nil {
@@ -51,7 +51,7 @@ func TestConfig_SubjectEmptyEmitsNothing(t *testing.T) {
 
 func TestConfig_DebugLevelTraceSelectable(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug - 4, Name: "trace", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug - 4, Name: "trace", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	out.debugForTest("trace-visible")
 	_ = out.finish()
 	// LevelTrace is below LevelDebug filter (threshold allows Debug lines).
@@ -63,7 +63,7 @@ func TestConfig_DebugLevelTraceSelectable(t *testing.T) {
 
 func TestConfig_DebugLevelUnsetKeepsTheJournalOff(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "info", Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "info", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	out.debugForTest("should-drop")
 	succeed(out.Task("ok"))
 	_ = out.finish()
@@ -82,7 +82,7 @@ func TestConfig_VisibilityDelayZeroIsImmediate(t *testing.T) {
 
 func TestNew_DataFormat_HumanOnStderr(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	out := initRun(Config{Name: "build", Facades: Facades{Stdout: &stdout, Stderr: &stderr}})
+	out := openRun(Config{Name: "build", Facades: Facades{Stdout: &stdout, Stderr: &stderr}}, tuning{})
 	succeed(out.Task("compile"))
 	_ = out.finish()
 	if strings.Contains(stdout.String(), "compile") {
@@ -95,7 +95,7 @@ func TestNew_DataFormat_HumanOnStderr(t *testing.T) {
 
 func TestNewWithOptions_StillWorks(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	succeed(out.Task("legacy"))
 	_ = out.finish()
 	if !strings.Contains(buf.String(), "legacy") {

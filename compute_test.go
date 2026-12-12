@@ -12,7 +12,7 @@ import (
 
 func newQuietOutput(t *testing.T) *Run {
 	t.Helper()
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	return out
 }
@@ -118,7 +118,7 @@ func TestContainerDefine_BuilderRunsOnceAfterPredecessor(t *testing.T) {
 
 func TestContainerDefine_GroupChildrenRunConcurrently(t *testing.T) {
 	const n = 4
-	out := initRun(Config{MaxConcurrency: n, Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
+	out := openRun(Config{MaxConcurrency: n, Output: Plain, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	var ready sync.WaitGroup
 	ready.Add(n)

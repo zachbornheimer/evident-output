@@ -31,7 +31,7 @@ func TestGroupOwnTaskFoldsIntoItsRow(t *testing.T) {
 
 	t.Run("live", func(t *testing.T) {
 		screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.Height(24), testkit.NoColor())
-		out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+		out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 		t.Cleanup(func() { _ = out.close() })
 		_ = declare(out).wait()
 		if got, want := strings.TrimRight(screen.LatestLiveText(), "\n"), "✓ branches  3 stale\n   ✓ b0\n   ✓ b1"; got != want {

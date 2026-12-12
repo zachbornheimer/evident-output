@@ -40,7 +40,7 @@ func (l lockTakingListener) TaskSettled(id record.TaskID, from, to record.State)
 
 func newListenerTestOutput(t *testing.T) *Run {
 	t.Helper()
-	o := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}})
+	o := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = o.close() })
 	return o
 }

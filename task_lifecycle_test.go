@@ -13,7 +13,7 @@ import (
 // is what moves it to Running so the row can spin, and a Sequence child that
 // has not started stays Pending so later siblings do not all spin at once.
 func TestTask_RunsOnlyWhenTheSchedulerStartsIt(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	task := out.Task("install")
@@ -50,7 +50,7 @@ func TestTask_NarrationBeforeStartIsHeldNotStarting(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+			out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 			t.Cleanup(func() { _ = out.close() })
 			task := out.Task("install")
 			c.narrate(task)
@@ -71,7 +71,7 @@ func TestTask_NarrationBeforeStartIsHeldNotStarting(t *testing.T) {
 // different causes render differently, never a collapsed generic failure.
 func TestTask_LifecycleStatesAreDistinct(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 
 	succeed(out.Task("done-task"))
 	out.Task("failed-task").fail("build broke")

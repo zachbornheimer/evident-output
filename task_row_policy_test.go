@@ -24,7 +24,7 @@ func failMidLoop(task *Task) {
 func TestTaskRow_SameHeadlineAtRootAndUnderAHeader(t *testing.T) {
 	render := func(declare func(out *Run)) string {
 		var buf bytes.Buffer
-		out := initRun(nonTTYConfig("tool", &buf))
+		out := openRun(nonTTYConfig("tool", &buf), tuning{})
 		t.Cleanup(func() { _ = out.close() })
 		declare(out)
 		_ = out.finish()

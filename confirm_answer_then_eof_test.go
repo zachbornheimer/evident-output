@@ -35,7 +35,7 @@ func TestConfirmAcceptsAnswerThenEOF(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-			out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, Stdin: tc.stdin}}, tuning{color: colorNever})
+			out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, Stdin: tc.stdin}}, tuning{color: colorNever})
 			t.Cleanup(func() { _ = out.close() })
 
 			if got := out.Confirm("proceed?"); got != tc.want {

@@ -16,7 +16,7 @@ import (
 func TestWriteCollection_DoneChildrenSurviveWithSummaries(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "pipeline", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "pipeline", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	g := out.Group("pipeline")
 	succeed(g.Task("branches"), "14 deleted")
 	succeed(g.Task("worktrees"), "2 removed")
@@ -41,7 +41,7 @@ func TestWriteCollection_DoneChildrenSurviveWithSummaries(t *testing.T) {
 func TestConclusion_WarningDoesNotOverrideOKOutcome(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "repo-retire", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "repo-retire", Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	succeed(out.Task("clean"))
 	succeed(out.Task("kept").Fact("kept", "1"))
 	if err := out.finish(); err != nil {
@@ -66,7 +66,7 @@ func TestConclusion_WarningDoesNotOverrideOKOutcome(t *testing.T) {
 // killed that dead enum member (it was never assigned by inferConclusion)
 // rather than keep two competing models of the same fact.
 func TestConclusion_LoneIncompleteTaskIsNotPartialHeadline(t *testing.T) {
-	out := initRun(Config{Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Facades: Facades{Stderr: io.Discard}}, tuning{})
 	out.Task("install") // declared, never resolved
 
 	_ = out.finish()
@@ -84,7 +84,7 @@ func TestConclusion_LoneIncompleteTaskIsNotPartialHeadline(t *testing.T) {
 }
 
 func TestConclusion_PlanOnlyIsPlanned(t *testing.T) {
-	out := initRun(Config{Name: "acct", DryRun: true, Facades: Facades{Stderr: io.Discard}})
+	out := openRun(Config{Name: "acct", DryRun: true, Facades: Facades{Stderr: io.Discard}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 	out.Task("delete").Define(effectOf(Delete, "thing", 1))
 	_ = out.finish()

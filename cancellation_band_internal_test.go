@@ -14,7 +14,7 @@ import (
 func runInterruptedPrune(t *testing.T, committed bool) (string, int) {
 	t.Helper()
 	var buf strings.Builder
-	out := initRun(Config{Name: "prune", MaxConcurrency: 1, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "prune", MaxConcurrency: 1, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	interrupt := sendOneSignal(t)
 
 	group := out.Group("categories")
@@ -58,7 +58,7 @@ func TestCancellation_ExitsWithCancelledCode(t *testing.T) {
 
 func TestCancellation_RenderedBandMatchesContract(t *testing.T) {
 	var buf strings.Builder
-	out := initRun(Config{Name: "prune", MaxConcurrency: 1, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "prune", MaxConcurrency: 1, Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	interrupt := sendOneSignal(t)
 	group := out.Group("categories")
 	remote := group.Task("remote-tracking")
@@ -119,7 +119,7 @@ func TestCancellation_NothingChangedOmitsThePartialChangesLine(t *testing.T) {
 // two spaces as every other conclusion band.
 func TestCancelledRunUsesOneWordAndAlignedBand(t *testing.T) {
 	var buf strings.Builder
-	out := initRun(Config{Name: "probe", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "probe", Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{color: colorNever})
 	interrupt := sendOneSignal(t)
 	long := out.Task("long")
 	after := out.Task("after").After(long)

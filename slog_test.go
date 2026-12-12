@@ -14,7 +14,7 @@ import (
 
 func TestSlogHandler_EmitsDebugAboveLiveRegion(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	logger := slog.New(out.slogHandlerForTest())
@@ -38,7 +38,7 @@ func TestSlogHandler_EmitsDebugAboveLiveRegion(t *testing.T) {
 
 func TestSlogHandler_PreservesTimeLevelAttrs(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Name: "slog", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
+	out := openRun(Config{Debug: slog.LevelDebug, Name: "slog", Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	t.Cleanup(func() { _ = out.close() })
 
 	logger := slog.New(out.slogHandlerForTest())
@@ -71,7 +71,7 @@ func TestSlogHandler_PreservesTimeLevelAttrs(t *testing.T) {
 func TestSlogInfoPreservesAttrsAndTime(t *testing.T) {
 	var buf bytes.Buffer
 	fixed := TestClock{T: time.Date(2026, 7, 27, 22, 15, 0, 0, time.UTC)}
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: fixed}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf, Clock: fixed}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	logger := slog.New(out.slogHandlerForTest())
@@ -101,7 +101,7 @@ func TestSlogInfoPreservesAttrsAndTime(t *testing.T) {
 
 func TestSlogWarnAppearsInDebugHistory(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	logger := slog.New(out.slogHandlerForTest())
@@ -129,7 +129,7 @@ func TestSlogWarnAppearsInDebugHistory(t *testing.T) {
 // SlogHandler().Handle (see LogRecord.PC) for any machine consumer.
 func TestSlogErrorPreservesLevelAndPC(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Debug: slog.LevelDebug, Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	// Craft a Record with a non-zero PC (as AddSource would provide).

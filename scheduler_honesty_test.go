@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zachbornheimer/evident-output/v2/internal/project"
 )
 
 // errProbe is the failure a probe callback returns — one shared sentinel so
@@ -46,7 +48,7 @@ func TestScheduler_P13_FailfInsideDefineDoesNotDoubleResolve(t *testing.T) {
 func TestScheduler_P17_PluralizeNeverInflectsAnAlreadyPluralObject(t *testing.T) {
 	t.Parallel()
 	for _, singular := range []string{"worktrees", "children", "logs"} {
-		if got := pluralize(3, singular); got != singular {
+		if got := project.Pluralize(3, singular); got != singular {
 			t.Fatalf("Pluralize(3, %q) = %q, want it unchanged: already plural", singular, got)
 		}
 	}

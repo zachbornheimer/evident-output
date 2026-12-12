@@ -13,7 +13,7 @@ import (
 // package-level default.
 func ExampleOutput() {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf}}, tuning{})
 	out.Task("build").Define(func(context.Context) error { return nil })
 	_ = out.finish()
 	fmt.Print(buf.String())

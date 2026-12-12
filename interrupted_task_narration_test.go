@@ -36,7 +36,7 @@ func TestDoing_AfterCallerResolvedIsStillMisuse(t *testing.T) {
 func narrateAfterResolve(t *testing.T, resolve func(*Task)) string {
 	t.Helper()
 	var buf bytes.Buffer
-	out := initRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := openRun(Config{Name: "zq", Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	task := out.Group("worktrees").Task("classify")
 	task.Doing("scanning")
 	resolve(task)

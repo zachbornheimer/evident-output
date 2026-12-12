@@ -21,7 +21,7 @@ import (
 func TestLive_PerItemGroupsKeepHeaderAndAttention(t *testing.T) {
 	const n, workers = 30, 4
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.Height(24), testkit.NoColor())
-	out := initRun(Config{MaxConcurrency: workers, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
+	out := openRun(Config{MaxConcurrency: workers, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Clock: testkit.NewClock(), Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever, maxFrameRate: 1_000_000})
 	t.Cleanup(func() { _ = out.close() })
 
 	items := out.Group("items")
@@ -87,7 +87,7 @@ func spinnerOf(frame, row string) string {
 // recurses correctly; this golden proves the rendered indentation does too.
 func TestNestedGroups_ThreeLevelPlainByteShape(t *testing.T) {
 	var buf bytes.Buffer
-	out := initRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	root := out.Sequence("release")
@@ -112,7 +112,7 @@ func TestNestedGroups_ThreeLevelPlainByteShape(t *testing.T) {
 // indents its children 3 spaces deeper while Running.
 func TestNestedGroups_ThreeLevelLiveByteShape(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
+	out := openRun(Config{Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{visibilityDelay: DelayForTest(0), color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 
 	root := out.Sequence("release")

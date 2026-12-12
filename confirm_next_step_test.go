@@ -19,7 +19,7 @@ const confirmNextStepRule = "the Next step appears only when nobody could answer
 func confirmRefusal(t *testing.T, reply string) (screenText string, actions int) {
 	t.Helper()
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, Stdin: strings.NewReader(reply)}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen, Stdin: strings.NewReader(reply)}}, tuning{color: colorNever})
 	if out.Confirm("delete 40 branches?", Destructive(), NonInteractive("--yes")) {
 		t.Fatalf("Confirm with stdin %q = true, want a refusal", reply)
 	}

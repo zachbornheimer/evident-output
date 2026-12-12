@@ -16,7 +16,7 @@ func TestDryRun_UnsatisfiedVerifyPlansInsteadOfFailing(t *testing.T) {
 	for _, name := range []string{"dry run"} {
 		var buf bytes.Buffer
 		cfg := Config{Name: "dry", DryRun: true, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}
-		out := initRun(cfg, tuning{color: colorNever})
+		out := openRun(cfg, tuning{color: colorNever})
 		out.Task("converge").
 			Verify(func(context.Context) (bool, error) { return false, nil }).
 			Define(func(ctx context.Context) error {
@@ -44,7 +44,7 @@ func TestDryRun_UnsatisfiedVerifyWithNothingPlannedFails(t *testing.T) {
 	for name, dryRun := range map[string]bool{"real": false, "dry run": true} {
 		var buf bytes.Buffer
 		cfg := Config{Name: "dry", DryRun: dryRun, Output: Plain, State: State{Dir: t.TempDir()}, Facades: Facades{Stderr: &buf}}
-		out := initRun(cfg, tuning{color: colorNever})
+		out := openRun(cfg, tuning{color: colorNever})
 		out.Task("converge").
 			Verify(func(context.Context) (bool, error) { return false, nil }).
 			Define(func(context.Context) error { return nil })

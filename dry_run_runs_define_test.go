@@ -19,7 +19,7 @@ func TestDryRunRunsDefineCallbacksAndSkipsEffects(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "planned.txt")
 	defineRan, effectRan := false, false
 
-	out := initRun(Config{Name: "retire", DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
+	out := openRun(Config{Name: "retire", DryRun: true, Output: Plain, Facades: Facades{Stderr: &buf}}, tuning{color: colorNever})
 	t.Cleanup(func() { _ = out.close() })
 	out.Task("work").Define(func(ctx context.Context) error {
 		defineRan = true

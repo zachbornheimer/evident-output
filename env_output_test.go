@@ -10,12 +10,20 @@ import (
 
 func withLookupEnv(t *testing.T, env map[string]string) {
 	t.Helper()
-	t.Cleanup(swapLookupEnv(func(key string) string {
+	lookupEnvMu.Lock()
+	prev := lookupEnvFn
+	lookupEnvFn = func(key string) string {
 		if env == nil {
 			return ""
 		}
 		return env[key]
-	}))
+	}
+	lookupEnvMu.Unlock()
+	t.Cleanup(func() {
+		lookupEnvMu.Lock()
+		lookupEnvFn = prev
+		lookupEnvMu.Unlock()
+	})
 }
 
 func markTTY(t *testing.T, w io.Writer) {
@@ -31,9 +39,9 @@ func hasLiveRegion(s string) bool {
 	return strings.Contains(s, "\x1b[?25") || strings.Contains(s, "\x1b[2K")
 }
 
-func isolatedInit(t *testing.T, cfg Config, tune ...tuning) *Run {
+func isolatedInit(t *testing.T, cfg Config, tn tuning) *Run {
 	t.Helper()
-	out := initRun(cfg, tune...)
+	out := openRun(cfg, tn)
 	t.Cleanup(func() { _ = out.close() })
 	return out
 }
@@ -56,7 +64,7 @@ func TestEVOOutput_Plain_NoLiveRegionOnTTYShapedWriter(t *testing.T) {
 func TestEVOOutput_JSON_FinishWritesRunDocument(t *testing.T) {
 	withLookupEnv(t, map[string]string{"EVO_OUTPUT": "json"})
 	var buf bytes.Buffer
-	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: io.Discard}})
+	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: io.Discard}}, tuning{})
 	succeed(out.Task("scan"), "ok")
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
@@ -81,7 +89,7 @@ func TestEVOOutput_JSON_FinishWritesRunDocument(t *testing.T) {
 func TestEVOOutput_JSONL_WritesEventLines(t *testing.T) {
 	withLookupEnv(t, map[string]string{"EVO_OUTPUT": "jsonl"})
 	var buf bytes.Buffer
-	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: io.Discard}})
+	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: io.Discard}}, tuning{})
 	succeed(out.Task("scan"), "ok")
 	if err := out.finish(); err != nil {
 		t.Fatal(err)
@@ -128,7 +136,7 @@ func TestEVOOutput_NoColorStillDisablesColor(t *testing.T) {
 	withLookupEnv(t, map[string]string{"NO_COLOR": "1"})
 	var buf bytes.Buffer
 	markTTY(t, &buf)
-	out := isolatedInit(t, Config{Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := isolatedInit(t, Config{Output: Plain, Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	succeed(out.Task("ok"))
 	out.Task("bad").fail("x")
 	_ = out.finish()
@@ -140,7 +148,7 @@ func TestEVOOutput_NoColorStillDisablesColor(t *testing.T) {
 func TestEVOVerbose_OneProjectsVerboseMessages(t *testing.T) {
 	withLookupEnv(t, map[string]string{"EVO_VERBOSE": "1"})
 	var buf bytes.Buffer
-	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	out.atForTest(visibilityVerbose).println("hidden detail")
 	_ = out.finish()
 	if !strings.Contains(buf.String(), "hidden detail") {
@@ -151,7 +159,7 @@ func TestEVOVerbose_OneProjectsVerboseMessages(t *testing.T) {
 func TestEVODebug_DebugLevelSurfacesJournal(t *testing.T) {
 	withLookupEnv(t, map[string]string{"EVO_DEBUG": "debug"})
 	var buf bytes.Buffer
-	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: &buf}})
+	out := isolatedInit(t, Config{Facades: Facades{Stdout: &buf, Stderr: &buf}}, tuning{})
 	out.debugForTest("trace-visible")
 	succeed(out.Task("ok"))
 	_ = out.finish()

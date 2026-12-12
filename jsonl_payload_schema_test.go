@@ -19,7 +19,7 @@ import (
 // not a position. Every emitted line validates against schema/event.v2.json, which documents both.
 func TestJSONLDefinitionFinishedPayloadIsSchemaBound(t *testing.T) {
 	var stdout nopFlushWriter
-	out := initRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: io.Discard}})
+	out := openRun(Config{Output: JSONL, Facades: Facades{Stdout: &stdout, Stderr: io.Discard}}, tuning{})
 	endings := map[string]error{
 		"ships":    nil,
 		"breaks":   errors.New("disk full"),

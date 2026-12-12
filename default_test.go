@@ -10,7 +10,7 @@ import (
 
 func TestInit_ArmsFirstPaintBeforeAnyEntity(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{color: colorNever, visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Name: "demo", Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{color: colorNever, visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	if got := screen.LiveFrameCount(); got == 0 {
@@ -26,7 +26,7 @@ func TestInit_ArmsFirstPaintBeforeAnyEntity(t *testing.T) {
 // freeze while Inventory ran — Isolated must still arm.
 func TestInit_IsolatedDryRunArmsAndEmitsHeader(t *testing.T) {
 	screen := testkit.NewScreen(testkit.Interactive(), testkit.Width(80), testkit.NoColor())
-	out := initRun(Config{Name: "zq", DryRun: true, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{color: colorNever, visibilityDelay: DelayForTest(0)})
+	out := openRun(Config{Name: "zq", DryRun: true, Facades: Facades{Stdout: io.Discard, Stderr: io.Discard, Terminal: screen}}, tuning{color: colorNever, visibilityDelay: DelayForTest(0)})
 	t.Cleanup(func() { _ = out.close() })
 
 	if got := screen.LiveFrameCount(); got == 0 {
