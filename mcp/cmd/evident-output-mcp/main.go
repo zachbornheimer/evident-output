@@ -311,6 +311,13 @@ func isRemotePath(p string) bool {
 }
 
 func writeRPC(id any, result any) {
+	// The stdio loop owns the soft deadline. A handler that finished after
+	// it must not emit a late result; the deadline fact is the only reply.
+	if flag := callCancelled.Load(); flag != nil && flag.Load() {
+		if resultMap, ok := result.(map[string]any); !ok || resultMap["isError"] != true {
+			result = toolError("deadline exceeded")
+		}
+	}
 	// Preserve field order clients often expect: jsonrpc, id, result.
 	writeFramed(struct {
 		JSONRPC string `json:"jsonrpc"`

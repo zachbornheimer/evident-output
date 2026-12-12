@@ -146,6 +146,8 @@ func handleToolCall(id any, req map[string]any) {
 
 	deadline := deadlineFromArgs(args)
 	var cancelled atomic.Bool
+	callCancelled.Store(&cancelled)
+	defer callCancelled.Store(nil)
 	timer := time.AfterFunc(deadline, func() {
 		cancelled.Store(true)
 	})
@@ -176,9 +178,15 @@ type toolHandler func(id any, args map[string]any, cancelled *atomic.Bool)
 // tool is one entry here, one in toolList, and one in toolArgAllowlist.
 func toolHandlers() map[string]toolHandler {
 	return map[string]toolHandler{
-		"evident_output_list_guides":       handleListGuides,
-		"evident_output_get_guidance":      handleGetGuidance,
-		"evident_output_explain":           handleExplain,
+		"evident_output_list_guides": func(id any, args map[string]any, _ *atomic.Bool) {
+			writeToolReply(id, listGuides(args))
+		},
+		"evident_output_get_guidance": func(id any, args map[string]any, _ *atomic.Bool) {
+			writeToolReply(id, getGuidance(args))
+		},
+		"evident_output_explain": func(id any, args map[string]any, _ *atomic.Bool) {
+			writeToolReply(id, explainRule(args))
+		},
 		"evident_output_list_sections":     handleListSections,
 		"evident_output_get_documentation": handleGetDocumentation,
 		"evident_output_adopt_plan":        handleAdoptPlan,
