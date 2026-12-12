@@ -3,11 +3,19 @@ package graph
 import (
 	"runtime"
 	"testing"
+	"time"
 )
 
 // maxRelayChain bounds the chain of the last relay generation: itself, the
 // test goroutine that started the first generation, and what started that.
 const maxRelayChain = 16
+
+// relayReapSettle is how long the last generation waits for the runtime to
+// reap the generations that already exited before its lineage is dumped. A
+// dump walks every generation still in the runtime's goroutine list, exited
+// or not, so a chain read while the scheduler has not reaped them measures
+// reaping, not that an exited generation is dropped.
+const relayReapSettle = 2 * time.Second
 
 // A relay is a goroutine that starts its successor and exits, as a
 // self-restarting loop does. The successor asks for its lineage while its
@@ -15,7 +23,10 @@ const maxRelayChain = 16
 // exited goroutine carries no frame, so it never changes whom a chain
 // attributes to: each generation points at its nearest live or pooled-worker
 // ancestor, and what the lineage holds follows the goroutines alive however
-// many generations have passed.
+// many generations have passed. The chain is read from a dump taken after the
+// runtime has reaped the generations that already exited. The last generation
+// asked while its predecessor was alive, so it is already known and asking
+// again would not dump: a fresh dump is what drops the exited generations.
 func TestLineageRelayGenerationsStayBounded(t *testing.T) {
 	const generations = 2000
 	var l lineage
@@ -40,8 +51,11 @@ func TestLineageRelayGenerationsStayBounded(t *testing.T) {
 		go relay(n+1, next)
 		<-next
 	}
+	before := runtime.NumGoroutine()
 	go relay(1, nil)
 	last := <-ready
+	settleExitedRelayGenerations(before)
+	dumpFromANewGoroutine(&l)
 
 	retained := l.retained()
 	chain := l.chain(last, nil)
@@ -55,5 +69,21 @@ func TestLineageRelayGenerationsStayBounded(t *testing.T) {
 	}
 	if len(chain) == 0 || chain[0] != last {
 		t.Errorf("the chain of the last generation is %v, want it to start at %d", chain, last)
+	}
+}
+
+// settleExitedRelayGenerations waits until runtime.NumGoroutine returns to
+// the count from before the relay, which is the floor once every generation
+// but the last has exited and been reaped, or until relayReapSettle passes.
+// The last generation and the goroutine waiting on it are still live, so the
+// floor is two above before. A loaded runner reaps exited goroutines late;
+// dumping before that reap walks them and the chain measures the runtime,
+// not the lineage.
+func settleExitedRelayGenerations(before int) {
+	floor := before + 2
+	deadline := time.Now().Add(relayReapSettle)
+	for runtime.NumGoroutine() > floor && time.Now().Before(deadline) {
+		runtime.Gosched()
+		time.Sleep(time.Millisecond)
 	}
 }
