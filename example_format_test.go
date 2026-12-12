@@ -8,7 +8,7 @@ import (
 // ExampleRedactor redacts sensitive values before journal, Capture
 // retention, and human rendering.
 func ExampleRedactor() {
-	var r Redactor = noopRedactor_1{}
+	var r Redactor = noopRedactor{}
 	fmt.Println(r.RedactString("token=abc123"))
 	// Output:
 	// token=abc123
@@ -16,7 +16,7 @@ func ExampleRedactor() {
 
 // ExampleNoopRedactor leaves strings unchanged — the default Redactor.
 func ExampleNoopRedactor() {
-	var r noopRedactor_1
+	var r noopRedactor
 	fmt.Println(r.RedactString("token=abc123"))
 	// Output:
 	// token=abc123

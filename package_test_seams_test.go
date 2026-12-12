@@ -99,10 +99,6 @@ func (r *Run) run(ctx context.Context, run RunFunc) Result {
 	return runInterruptible(ctx, r, run)
 }
 
-func renderPlain_1(s snapshot, opts plainOptions) ([]byte, error) {
-	return renderPlain(s, opts)
-}
-
 func fSPath(path string) fingerprint { return freshness.FSPath(path) }
 
 func (t *Task) captureForTest(opts ...captureOption) *record.Capture {
@@ -226,8 +222,6 @@ func (r *Run) err() error {
 
 // noopRedactor leaves strings unchanged.
 type noopRedactor = process.NoopRedactor
-
-type noopRedactor_1 = noopRedactor
 
 type (
 	effectRecord = record.EffectRecord

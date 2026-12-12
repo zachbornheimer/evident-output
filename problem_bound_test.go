@@ -26,7 +26,7 @@ func TestHumanProblemList_IsBounded(t *testing.T) {
 		},
 	}
 
-	out, err := renderPlain_1(snap, plainOptions{noColor: true})
+	out, err := renderPlain(snap, plainOptions{noColor: true})
 	if err != nil {
 		t.Fatal(err)
 	}

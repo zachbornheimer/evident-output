@@ -217,7 +217,7 @@ func TestProblem_SurvivesInJSON(t *testing.T) {
 
 	// Plain projection of the same Snapshot bounds display and still states
 	// the true count via the omission line (count remains authoritative).
-	plain, err := renderPlain_1(snap, plainOptions{noColor: true})
+	plain, err := renderPlain(snap, plainOptions{noColor: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -84,7 +84,7 @@ func TestTaskHandle_DeleteForwardsToChangesLedger(t *testing.T) {
 	}
 	// FinalPlain is unexported (C8); reconstruct the same text RenderPlain
 	// produces from the finished snapshot.
-	finalPlain, err := renderPlain_1(out.snapshot(), plainOptions{width: 80, noColor: true})
+	finalPlain, err := renderPlain(out.snapshot(), plainOptions{width: 80, noColor: true})
 	if err != nil {
 		t.Fatal(err)
 	}

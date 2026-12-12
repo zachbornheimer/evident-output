@@ -60,7 +60,7 @@ func TestProgressive_ItemResolutionsStreamBeforeFinish(t *testing.T) {
 	}
 	// Full snapshot still available for machines. FinalPlain is unexported
 	// (C8); reconstruct the same text RenderPlain produces.
-	rendered, err := renderPlain_1(out.snapshot(), plainOptions{width: 80, noColor: true})
+	rendered, err := renderPlain(out.snapshot(), plainOptions{width: 80, noColor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
