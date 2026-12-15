@@ -235,6 +235,7 @@ func (g *Graph) execute(c *claim, id GoroutineID) {
 	var err error
 	if c.work.Run != nil {
 		err = g.failedByRefusedRead(c.task, runCallback(c.work.Run))
+		c.task.KeepFailure(err)
 	}
 	// A callback that settled its own Task (a verb inside Run, or an
 	// interrupt that cancelled the row) already stated one outcome. The

@@ -102,7 +102,7 @@ Succeeded, Satisfied and Excluded.
 | `Run.SlogHandler`        | method | `SlogHandler() slog.Handler`; writes into the debug journal                                 |
 | `Result`                 | type   | what `Execute` returns                                                                      |
 | `Result.Conclusion`      | field  | `Conclusion`; the verdict                                                                   |
-| `Result.Err`             | field  | `error`; the error the application body returned, joined with every misuse, in record order |
+| `Result.Err`             | field  | `error`; the error the application body returned, the error every failed Task returned in declaration order, joined with every misuse, in record order |
 | `Result.ExitCode`        | method | `ExitCode() int`; 0 Succeeded, Satisfied or Excluded · 1 Refused · 2 Failed · 130 Cancelled |
 | `Conclusion`             | type   | one verdict for UI and exit                                                                 |
 | `Conclusion.Outcome`     | field  | `Outcome`; the worst Task outcome                                                           |
@@ -465,6 +465,8 @@ a Task with a `Verify`, an `EffectSpec` that sets both `Path` and `Resource`,
 an `EffectSpec` whose `Quantity` is not above 0, a `FileSpec` with no `Path`,
 and an `ExecSpec` with no `Argv`. The refused call's callback never runs. Other sections say "refused" and mean this rule.
 
+The error a failed Task returned is joined into `Result.Err` too, in declaration
+order, so an embedding caller can match it with `errors.Is`.
 ## 8. What Evo promises
 
 - The live frame changes within 100ms of entering Running and at least every 100ms after, with a stable parent row and the current item beneath it.

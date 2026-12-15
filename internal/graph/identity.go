@@ -91,6 +91,11 @@ type Task struct {
 	// Task's callback started. That goroutine cannot unwind the callback, so
 	// the Task fails with it when the callback returns (see Reader).
 	readRefusal refusal
+	// failure is what the Task's work returned: kept so the run can join it
+	// into Result.Err (§7). Kept and read without the graph's lock, like
+	// readRefusal: the Task's own worker writes it, the run reads it once the
+	// drain is over.
+	failure refusal
 	// overturn is the error another Task's act kept against this one before
 	// it settled Done (see Overturn). It turns that Done into the Failure.
 	overturn refusal
