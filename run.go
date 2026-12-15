@@ -22,7 +22,7 @@ func Execute(ctx context.Context, cfg Config, run RunFunc) Result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return executeRunLifecycle(ctx, out, run, nil)
+	return runLifecycle(ctx, out, run, nil)
 }
 
 // Main runs run under SIGINT and SIGTERM and returns the process exit code; it
@@ -51,14 +51,13 @@ func runInterruptible(ctx context.Context, out *Run, run RunFunc) Result {
 	signals := make(chan process.Signal, signalChannelCapacity)
 	notifySignals(signals, process.Interrupt, process.Terminate)
 	defer stopSignals(signals)
-	return executeRunLifecycle(ctx, out, run, signals)
+	return runLifecycle(ctx, out, run, signals)
 }
 
-// executeRunLifecycle coordinates completion and interruption for both entry points.
-func executeRunLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-chan process.Signal) Result {
-
+// runLifecycle coordinates completion and interruption for both entry points.
+func runLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-chan process.Signal) Result {
 	var interrupted atomic.Bool
-	done := startRun(ctx, out, run, &interrupted)
+	done := startCallback(ctx, out, run, &interrupted)
 	for {
 		select {
 		case result := <-done:
@@ -82,9 +81,9 @@ func executeRunLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-c
 	}
 }
 
-// startRun owns callback execution and finalization, including panic and Goexit recording.
+// startCallback owns callback execution and finalization, including panic and Goexit recording.
 // The caller records interruption before releasing the graph's cancelled contexts.
-func startRun(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bool) <-chan Result {
+func startCallback(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bool) <-chan Result {
 	runCtx := out.beginRunContext(ctx)
 	done := make(chan Result, 1)
 	go func() {
@@ -147,15 +146,9 @@ func (r *Run) close() error {
 	return r.freshness.Session().Close()
 }
 
-// signalNotifier and signalStopper abstract signal delivery (facade rule) so tests need no real signals.
-type (
-	signalNotifier func(c chan<- process.Signal, sig ...process.Signal)
-	signalStopper  func(c chan<- process.Signal)
-)
-
 var (
-	notifySignals signalNotifier = process.Notify
-	stopSignals   signalStopper  = process.StopNotify
+	notifySignals = process.Notify
+	stopSignals   = process.StopNotify
 )
 
 // signalChannelCapacity holds one signal during cancelActive plus one so a second Ctrl-C is never dropped.
