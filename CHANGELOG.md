@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `Execute` leaves SIGINT and SIGTERM handling to its embedding application, as
+  documented. It still cancels declared work when the caller's context ends.
+  `Main` continues to own signal handling for standalone programs.
+
 ## [2.0.0] - 2026-12-11
 
 Evident Output 2.0 is a new contract: the public surface is exactly the

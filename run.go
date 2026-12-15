@@ -27,7 +27,7 @@ func Execute(ctx context.Context, cfg Config, run RunFunc) Result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return runInterruptible(ctx, out, run)
+	return runWithSignals(ctx, out, run, nil)
 }
 
 // Main runs run under SIGINT and SIGTERM and returns the process exit code; it
@@ -48,13 +48,17 @@ func openRun(cfg Config, t tuning) *Run {
 	return out
 }
 
-// runInterruptible runs run to completion, turning SIGINT/SIGTERM into cancellation of the
-// active task or the output. A second signal returns ExitCancelled without waiting for run to unwind.
+// runInterruptible owns process signals for Main; Execute leaves them with its caller.
 func runInterruptible(ctx context.Context, out *Run, run RunFunc) Result {
 	sigCh := make(chan process.Signal, signalChannelCapacity)
 	notifySignals(sigCh, process.Interrupt, process.Terminate)
 	defer stopSignals(sigCh)
+	return runWithSignals(ctx, out, run, sigCh)
+}
 
+// runWithSignals watches caller cancellation and, when supplied, Main's signals until work drains.
+// A nil signal channel leaves both signal selects disabled for embedding callers.
+func runWithSignals(ctx context.Context, out *Run, run RunFunc, sigCh <-chan process.Signal) Result {
 	// runCtx is r.Context() for this run, detached from the caller's cancellation: the watcher
 	// records the Cancel first, so a task that sees Done ends Cancelled, not Failed with a deadline error.
 	runCtx := out.beginRunContext(watchedContext{ctx})

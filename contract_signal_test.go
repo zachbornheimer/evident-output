@@ -35,8 +35,12 @@ func runAsSignalChild(opts ...evo.DefineOption) {
 	if os.Getenv(signalChildEnv) == "" {
 		return
 	}
+	os.Exit(evo.Main(evo.Config{}, signalChildRun(opts...)))
+}
+
+func signalChildRun(opts ...evo.DefineOption) evo.RunFunc {
 	marker := os.Getenv(signalMarkerEnv)
-	os.Exit(evo.Main(evo.Config{}, func(_ context.Context, r *evo.Run) error {
+	return func(_ context.Context, r *evo.Run) error {
 		r.Task("long").Define(func(ctx context.Context) error {
 			if err := os.WriteFile(marker, nil, 0o600); err != nil {
 				return err
@@ -49,7 +53,21 @@ func runAsSignalChild(opts ...evo.DefineOption) {
 			}
 		}, opts...)
 		return nil
-	}))
+	}
+}
+
+// Execute must leave default signal handling intact for an embedding host.
+func TestExecuteDoesNotInterceptSignals(t *testing.T) {
+	if os.Getenv(signalChildEnv) != "" {
+		os.Exit(evo.Execute(context.Background(), evo.Config{}, signalChildRun()).ExitCode())
+		return
+	}
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			// exec.ExitError.ExitCode is -1 when the signal terminates the child.
+			assertSignalledChildExits(t, "TestExecuteDoesNotInterceptSignals", sig, "plain", -1)
+		})
+	}
 }
 
 // TestSignalDuringDrainExits130 pins CONTRACT.md §1: Main honours SIGINT and
