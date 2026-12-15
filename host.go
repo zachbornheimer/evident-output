@@ -2,13 +2,14 @@ package evo
 
 import (
 	"context"
+	"time"
+
 	"github.com/zachbornheimer/evident-output/v2/internal/change"
 	"github.com/zachbornheimer/evident-output/v2/internal/fs"
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
 	txt "github.com/zachbornheimer/evident-output/v2/internal/project"
 	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
-	"time"
 )
 
 func (r *Run) ensureOpen() error {
@@ -46,8 +47,7 @@ func (r *Run) interrupt(reason string) {
 	r.graph.Interrupt(cancelCauseUser, func() { r.graph.CancelActive(reason) })
 }
 
-// runHost is the Run as graph, freshness and change borrow it: it implements graph.Host,
-// freshness.Narration and change.Engine.
+// runHost adapts Run state to subsystem host contracts.
 type runHost struct{ out *Run }
 
 const resourceWaitingPrefix = "waiting for "
@@ -138,18 +138,13 @@ func (e runHost) EntryRecorded(task record.TaskID, row change.LedgerRow) {
 	if row.Tense == record.TenseChanged {
 		event = wire.EventEffectCommitted
 	}
-	o.emitWireEventLocked(event, string(task), effectPayload(row).EventPayload())
-}
-
-// effectPayload is row as the effect line: the quantity the ledger recorded, so the JSONL stream agrees
-// with the human rows and the final document.
-func effectPayload(row change.LedgerRow) wire.EffectPayload {
+	// Use the ledger's quantity so the stream agrees with the final document.
 	payload := wire.EffectPayload{Verb: row.Verb, Object: row.Entry.Object()}
 	if quantity, counted := row.Entry.Quantity(); counted {
 		recorded := int64(quantity)
 		payload.Quantity = &recorded
 	}
-	return payload
+	o.emitWireEventLocked(event, string(task), payload.EventPayload())
 }
 
 // VerificationRecorded files the Task's row again and narrates each detail as evo.run projects it.
