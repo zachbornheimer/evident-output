@@ -22,6 +22,7 @@ func (c *Computed[T]) producer()
 func (c *Computed[T]) Get() T
 func (*Computed[T]) predecessor()
 func (r *Run) resultErr()
+func (r *Run) failedTaskErrors()
 func (r *Run) anyFailed()
 func (r *Run) conclusion()
 func (r *Run) explainCancellationLocked()

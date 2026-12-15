@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Result.Err` carries the error every failed Task returned, in declaration
   order, so an embedding caller can match it with `errors.Is` instead of
+  keeping a copy beside the run. Code that read a nil `Result.Err` as "the
+  run's work succeeded" reads `Conclusion` for that; the CLI's `preview`
+  command renders deliberately failing samples and no longer reports them as
+  failures of its own.
+
+- `Result.Err` carries the error every failed Task returned, in declaration
+  order, so an embedding caller can match it with `errors.Is` instead of
   keeping a copy beside the run.
 
 - `Execute` leaves SIGINT and SIGTERM handling to its embedding application, as
