@@ -1,4 +1,4 @@
-package evo
+package evo_test
 
 import (
 	"bytes"
@@ -8,62 +8,52 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	evo "github.com/zachbornheimer/evident-output/v2"
 	"github.com/zachbornheimer/evident-output/v2/testkit"
 )
 
-// ExampleExecSpec declares one managed-state subprocess invocation —
-// constructing it performs no I/O; passing it to Exec is what skips
-// spawning when a prior record proves the operation current, or runs the
-// child and verifies its declared Outputs afterward.
+// Constructing an ExecSpec performs no I/O. Exec reconciles the command
+// against its inputs and recorded outputs inside a Task's Define callback.
 func ExampleExecSpec() {
-	spec := ExecSpec{
-		executable: "python3",
-		args:       []string{"generate.py", "input.xlsx", "out.bin"},
-		basis:      []fingerprint{fSPath("input.xlsx")},
-		Outputs:    []string{"out.bin"},
+	spec := evo.ExecSpec{
+		Argv:    []string{"python3", "generate.py", "input.xlsx", "out.bin"},
+		Inputs:  []string{"generate.py", "input.xlsx"},
+		Outputs: []string{"out.bin"},
 	}
-	fmt.Println(spec.executable, len(spec.args))
+	_, _ = os.Stdout.WriteString(spec.Argv[0] + " " + strconv.Itoa(len(spec.Argv)-1) + "\n")
 	// Output:
 	// python3 3
 }
 
-// ExampleExec reconciles one managed-state subprocess invocation from
-// inside a Task's Define callback, through the same ProcessRunner facade a
-// test replaces with testkit.ProcessRunner.
+// Exec owns spawning, capture and output verification. A scripted process
+// replaces the child in this example; a real generator creates the output itself.
 func ExampleExec() {
-	dir, err := os.MkdirTemp("", "evo-example-exec")
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	dir, cleanup := scratchDir()
+	defer cleanup()
 	outPath := filepath.Join(dir, "out.bin")
+	if err := os.WriteFile(outPath, []byte("generated"), 0o644); err != nil {
+		panic(err)
+	}
 
 	runner := testkit.NewProcessRunner()
 	runner.Script("/usr/bin/tool", testkit.ScriptedProcess{ExitCode: 0})
-	// The scripted runner never actually writes outPath, so declare it
-	// ahead of time the way a real generator's own subprocess would.
-	if err := os.WriteFile(outPath, []byte("generated"), 0o644); err != nil {
-		fmt.Println(err)
-		return
-	}
-
 	var buf bytes.Buffer
-	out := openRun(Config{Output: Plain, State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}, tuning{})
-	task := out.Task("generate")
-	task.Define(func(ctx context.Context) error {
-		_, err := Exec(ctx, ExecSpec{
-			executable: "/usr/bin/tool",
-			args:       []string{"--out", outPath},
-			Outputs:    []string{outPath},
+	cfg := evo.Config{Name: "tool", Output: evo.Plain, State: evo.State{Dir: dir},
+		Facades: evo.Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}
+	evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
+		r.Task("generate").Define(func(ctx context.Context) error {
+			_, err := evo.Exec(ctx, evo.ExecSpec{
+				Argv:    []string{"/usr/bin/tool", "--out", outPath},
+				Outputs: []string{outPath},
+			})
+			return err
 		})
-		return err
+		return nil
 	})
-	_ = task.wait()
-	_ = out.finish()
-	fmt.Print(buf.String())
+	_, _ = os.Stdout.Write(buf.Bytes())
 	// Output:
 	// ✓ generate
 	// [changed] generate  ran /usr/bin/tool
@@ -71,47 +61,32 @@ func ExampleExec() {
 	// [changed]  tool
 }
 
-// ExampleExecResult shows a caller parsing a completed Exec attempt's
-// captured stdout into a structured Problem, instead of rebuilding
-// subprocess capture around Evo — Exec still owns spawning, capture,
-// liveness, and cancellation; the caller only inspects the returned
-// ExecResult (spec §8.4/ZYS-850). A nonzero exit wraps ErrExecNonzeroExit
-// but still returns the captured ExecResult, so a linter's own findings can
-// become a structured Fail instead of a flattened text blob.
+// A nonzero child exit returns both ErrExecNonzeroExit and the captured
+// diagnostic tail. Complete machine data belongs in a declared output file.
 func ExampleExecResult() {
 	runner := testkit.NewProcessRunner()
 	runner.Script("/usr/bin/lint", testkit.ScriptedProcess{
 		ExitCode: 1,
 		Stdout:   []string{"file.go:10: unused variable", "file.go:22: missing return"},
 	})
-
-	// go/doc Example functions take no *testing.T (they are not run via
-	// t.Run), so t.TempDir is unavailable here — os.MkdirTemp + a deferred
-	// RemoveAll is this file's own established substitute (see ExampleExec
-	// above): without an explicit StateDir, Exec's manifest lock would
-	// resolve to this workspace's one shared cache-dir path and collide
-	// with any other Exec call running against it.
-	dir, err := os.MkdirTemp("", "evo-example-exec-result")
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	dir, cleanup := scratchDir()
+	defer cleanup()
 
 	var buf bytes.Buffer
-	out := openRun(Config{Output: Plain, State: State{Dir: dir}, Facades: Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}, tuning{})
-	task := out.Task("lint")
-	task.Define(func(ctx context.Context) error {
-		result, err := Exec(ctx, ExecSpec{executable: "/usr/bin/lint"})
-		if !errors.Is(err, ErrExecNonzeroExit) {
-			return err
-		}
-		findings := strings.Split(strings.TrimSpace(result.Stdout), "\n")
-		return fmt.Errorf("%d lint finding(s) (exit %d)", len(findings), result.ExitCode)
+	cfg := evo.Config{Name: "tool", Output: evo.Plain, State: evo.State{Dir: dir},
+		Facades: evo.Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}
+	evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
+		r.Task("lint").Define(func(ctx context.Context) error {
+			result, err := evo.Exec(ctx, evo.ExecSpec{Argv: []string{"/usr/bin/lint"}})
+			if !errors.Is(err, evo.ErrExecNonzeroExit) {
+				return err
+			}
+			findings := strings.Split(strings.TrimSpace(result.Stdout), "\n")
+			return fmt.Errorf("%d lint finding(s) (exit %d)", len(findings), result.ExitCode)
+		})
+		return nil
 	})
-	_ = task.wait()
-	_ = out.finish()
-	fmt.Print(buf.String())
+	_, _ = os.Stdout.Write(buf.Bytes())
 	// Output:
 	// ✗ lint  2 lint finding(s) (exit 1)
 	//    └─ Last 2 lines:
@@ -121,31 +96,29 @@ func ExampleExecResult() {
 	// [failed]  tool
 }
 
-// ExampleProcessRunner is the facade every Exec spawn goes through
-// instead of exec.Cmd/os/exec directly — testkit.ProcessRunner satisfies
-// it deterministically for tests; production uses the real spawner.
-func ExampleProcessRunner() {
+// A scripted Process can be exercised directly without starting a child.
+func ExampleProcess_runner() {
 	runner := testkit.NewProcessRunner()
 	runner.Script("/usr/bin/tool", testkit.ScriptedProcess{ExitCode: 0})
-
 	exitCode, err := runner.Run(context.Background(), []string{"/usr/bin/tool"}, "", nil, io.Discard, io.Discard)
-	fmt.Println(err == nil, exitCode)
+	_, _ = os.Stdout.WriteString(strconv.FormatBool(err == nil) + " " + strconv.Itoa(exitCode) + "\n")
 	// Output:
 	// true 0
 }
 
-// ExampleRunner installs a ProcessRunner other than the real spawner — the
-// seam every Exec test in this repo uses to replace the OS process with
-// a deterministic testkit fake.
+// Config.Facades installs the process implementation used by Exec.
 func ExampleConfig_runner() {
 	runner := testkit.NewProcessRunner()
 	runner.Script("/usr/bin/tool", testkit.ScriptedProcess{ExitCode: 0})
 
 	var buf bytes.Buffer
-	out := openRun(Config{Output: Plain, Facades: Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}, tuning{})
-	out.Task("demo").Define(func(context.Context) error { return nil })
-	_ = out.finish()
-	fmt.Print(buf.String())
+	cfg := evo.Config{Name: "tool", Output: evo.Plain,
+		Facades: evo.Facades{Stdout: io.Discard, Stderr: &buf, Process: runner}}
+	evo.Execute(context.Background(), cfg, func(_ context.Context, r *evo.Run) error {
+		r.Task("demo").Define(func(context.Context) error { return nil })
+		return nil
+	})
+	_, _ = os.Stdout.Write(buf.Bytes())
 	// Output:
 	// ✓ demo
 	//
