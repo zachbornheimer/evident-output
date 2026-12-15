@@ -8,6 +8,8 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
 )
 
+var errRunExitedWithoutReturn = errors.New("run callback exited without returning (runtime.Goexit)")
+
 func concludeInterruptible(out *Run, interrupted *atomic.Bool, runErr error) Result {
 	if interrupted.Load() {
 		return concludeCancelled(out, runErr)

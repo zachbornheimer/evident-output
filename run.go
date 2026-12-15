@@ -2,16 +2,12 @@ package evo
 
 import (
 	"context"
-	"errors"
 	"sync/atomic"
 	"time"
 
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
 	"github.com/zachbornheimer/evident-output/v2/internal/process"
-	txt "github.com/zachbornheimer/evident-output/v2/internal/project"
 )
-
-var errRunExitedWithoutReturn = errors.New("run callback exited without returning (runtime.Goexit)")
 
 // Execute runs run to completion and returns its Result. It installs no signal
 // handlers and never exits the process: the caller owns the context and the exit,
@@ -48,6 +44,9 @@ func openRun(cfg Config, t tuning) *Run {
 	return out
 }
 
+// RunFunc is the shape of application work; its context carries SIGINT/SIGTERM cancellation.
+type RunFunc func(context.Context, *Run) error
+
 // runInterruptible owns process signals for Main; Execute leaves them with its caller.
 func runInterruptible(ctx context.Context, out *Run, run RunFunc) Result {
 	signals := make(chan process.Signal, signalChannelCapacity)
@@ -83,10 +82,25 @@ func executeRunLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-c
 	}
 }
 
+// runDeadlineContext preserves the caller's deadline while the graph releases
+// cancellation only after recording interrupted work.
+type runDeadlineContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c runDeadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
+
 // startRun owns callback execution and finalization, including panic and Goexit recording.
 // The caller records interruption before releasing the graph's cancelled contexts.
 func startRun(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bool) <-chan Result {
-	runCtx := out.beginRunContext(watchedContext{ctx})
+	// The lifecycle records cancellation before releasing callbacks.
+	// WithoutCancel preserves values without racing the graph interrupt.
+	parent := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		parent = runDeadlineContext{Context: parent, deadline: deadline}
+	}
+	runCtx := out.beginRunContext(parent)
 	done := make(chan Result, 1)
 	go func() {
 		// Sent from a defer so a callback ending via runtime.Goexit (testing.T.FailNow) still releases the waiter.
@@ -118,24 +132,6 @@ func startRun(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bo
 	return done
 }
 
-// watchedContext keeps the caller's deadline and values but not its cancellation.
-type watchedContext struct{ parent context.Context }
-
-func (w watchedContext) Deadline() (time.Time, bool) { return w.parent.Deadline() }
-
-func (w watchedContext) Done() <-chan struct{} { return nil }
-
-func (w watchedContext) Err() error { return nil }
-
-func (w watchedContext) Value(key any) any { return w.parent.Value(key) }
-
-func (r *Run) ensureOpen() error {
-	if r.closed || r.finishing || r.finished {
-		return errClosed
-	}
-	return nil
-}
-
 // close is idempotent with a best-effort Finish: the first call tears down; a concurrent or later call waits and returns nil.
 func (r *Run) close() error {
 	r.mu.Lock()
@@ -165,26 +161,6 @@ func (r *Run) close() error {
 	// Finish already wrote the manifest; this releases its lock (spec §11.3) and returns any failure. Close never rolls back committed records.
 	return r.freshness.Session().Close()
 }
-
-// beginRunContext installs ctx as the parent of this run's task scopes, replacing the placeholder from construction.
-func (r *Run) beginRunContext(ctx context.Context) context.Context {
-	return r.graph.BeginRunContext(ctx)
-}
-
-func (r *Run) humanStyle() txt.Style {
-	return txt.Style{Color: !r.cfg.noColor, Verbose: r.cfg.verbose, Profile: r.cfg.glyphs}
-}
-
-// interrupt stops the run at the first signal; graph.Graph.Interrupt owns the order that keeps the ledger honest.
-func (r *Run) interrupt(reason string) {
-	if r == nil {
-		return
-	}
-	r.graph.Interrupt(cancelCauseUser, func() { r.graph.CancelActive(reason) })
-}
-
-// RunFunc is the shape of application work; its context carries SIGINT/SIGTERM cancellation.
-type RunFunc func(context.Context, *Run) error
 
 // signalNotifier and signalStopper abstract signal delivery (facade rule) so tests need no real signals.
 type (
