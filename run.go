@@ -3,7 +3,6 @@ package evo
 import (
 	"context"
 	"sync/atomic"
-	"time"
 
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
 	"github.com/zachbornheimer/evident-output/v2/internal/process"
@@ -70,37 +69,23 @@ func executeRunLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-c
 			}
 		case <-ctx.Done():
 		}
-		interrupted.Store(true)
-		out.interrupt(string(cancelled))
-		// Main's second signal stops waiting even when application work will not unwind.
-		select {
-		case result := <-done:
-			return result
-		case <-signals:
-			return Result{Conclusion: Conclusion{Outcome: Cancelled, cancelled: true, exitCode: exitCancelled}}
-		}
+		break
+	}
+	interrupted.Store(true)
+	out.interrupt(string(cancelled))
+	// Main's second signal stops waiting even when application work will not unwind.
+	select {
+	case result := <-done:
+		return result
+	case <-signals:
+		return Result{Conclusion: Conclusion{Outcome: Cancelled, cancelled: true, exitCode: exitCancelled}}
 	}
 }
-
-// runDeadlineContext preserves the caller's deadline while the graph releases
-// cancellation only after recording interrupted work.
-type runDeadlineContext struct {
-	context.Context
-	deadline time.Time
-}
-
-func (c runDeadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
 
 // startRun owns callback execution and finalization, including panic and Goexit recording.
 // The caller records interruption before releasing the graph's cancelled contexts.
 func startRun(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bool) <-chan Result {
-	// The lifecycle records cancellation before releasing callbacks.
-	// WithoutCancel preserves values without racing the graph interrupt.
-	parent := context.WithoutCancel(ctx)
-	if deadline, ok := ctx.Deadline(); ok {
-		parent = runDeadlineContext{Context: parent, deadline: deadline}
-	}
-	runCtx := out.beginRunContext(parent)
+	runCtx := out.beginRunContext(ctx)
 	done := make(chan Result, 1)
 	go func() {
 		// Sent from a defer so a callback ending via runtime.Goexit (testing.T.FailNow) still releases the waiter.

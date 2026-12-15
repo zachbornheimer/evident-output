@@ -8,6 +8,7 @@ import (
 	txt "github.com/zachbornheimer/evident-output/v2/internal/project"
 	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
+	"time"
 )
 
 func (r *Run) ensureOpen() error {
@@ -17,9 +18,24 @@ func (r *Run) ensureOpen() error {
 	return nil
 }
 
-// beginRunContext installs the caller context as the parent of the graph's task scopes.
+// runDeadlineContext preserves deadline metadata while graph interruption owns cancellation.
+type runDeadlineContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c runDeadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
+
+// beginRunContext leaves cancellation to the graph so rows settle before callbacks resume.
 func (r *Run) beginRunContext(ctx context.Context) context.Context {
-	return r.graph.BeginRunContext(ctx)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	parent := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		parent = runDeadlineContext{Context: parent, deadline: deadline}
+	}
+	return r.graph.BeginRunContext(parent)
 }
 
 // interrupt lets the graph record cancellation before releasing active callbacks.
