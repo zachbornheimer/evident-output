@@ -245,9 +245,12 @@ func cmdPreview(_ context.Context, r *evo.Run, args []string) error {
 }
 
 // renderPreview renders the sample run whose profiles the preview page reports.
+// The sample's ending is the page's content, not this command's status: a
+// preview renders `failed` and `blocked` as faithfully as `ok`, so the sample
+// run's own ending is deliberately not reported.
 func renderPreview(subject, item, state string) (string, error) {
 	var out bytes.Buffer
-	res := evo.Execute(context.Background(), evo.Config{
+	evo.Execute(context.Background(), evo.Config{
 		Name:    subject,
 		Output:  evo.Plain,
 		Facades: evo.Facades{Stdout: &out},
@@ -263,9 +266,6 @@ func renderPreview(subject, item, state string) (string, error) {
 		}
 		return nil
 	})
-	if res.Err != nil {
-		return "", res.Err
-	}
 	return out.String(), nil
 }
 
