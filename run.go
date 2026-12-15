@@ -27,7 +27,7 @@ func Execute(ctx context.Context, cfg Config, run RunFunc) Result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return runWithSignals(ctx, out, run, nil)
+	return executeRunLifecycle(ctx, out, run, nil)
 }
 
 // Main runs run under SIGINT and SIGTERM and returns the process exit code; it
@@ -50,21 +50,43 @@ func openRun(cfg Config, t tuning) *Run {
 
 // runInterruptible owns process signals for Main; Execute leaves them with its caller.
 func runInterruptible(ctx context.Context, out *Run, run RunFunc) Result {
-	sigCh := make(chan process.Signal, signalChannelCapacity)
-	notifySignals(sigCh, process.Interrupt, process.Terminate)
-	defer stopSignals(sigCh)
-	return runWithSignals(ctx, out, run, sigCh)
+	signals := make(chan process.Signal, signalChannelCapacity)
+	notifySignals(signals, process.Interrupt, process.Terminate)
+	defer stopSignals(signals)
+	return executeRunLifecycle(ctx, out, run, signals)
 }
 
-// runWithSignals watches caller cancellation and, when supplied, Main's signals until work drains.
-// A nil signal channel leaves both signal selects disabled for embedding callers.
-func runWithSignals(ctx context.Context, out *Run, run RunFunc, sigCh <-chan process.Signal) Result {
-	// runCtx is r.Context() for this run, detached from the caller's cancellation: the watcher
-	// records the Cancel first, so a task that sees Done ends Cancelled, not Failed with a deadline error.
-	runCtx := out.beginRunContext(watchedContext{ctx})
+// executeRunLifecycle coordinates completion and interruption for both entry points.
+func executeRunLifecycle(ctx context.Context, out *Run, run RunFunc, signals <-chan process.Signal) Result {
 
-	// One goroutine runs the body and the Finish drain so the signal watcher stays armed until the Result exists.
 	var interrupted atomic.Bool
+	done := startRun(ctx, out, run, &interrupted)
+	for {
+		select {
+		case result := <-done:
+			return result
+		case sig := <-signals:
+			if out.cleanStops.Stop(sig) {
+				continue
+			}
+		case <-ctx.Done():
+		}
+		interrupted.Store(true)
+		out.interrupt(string(cancelled))
+		// Main's second signal stops waiting even when application work will not unwind.
+		select {
+		case result := <-done:
+			return result
+		case <-signals:
+			return Result{Conclusion: Conclusion{Outcome: Cancelled, cancelled: true, exitCode: exitCancelled}}
+		}
+	}
+}
+
+// startRun owns callback execution and finalization, including panic and Goexit recording.
+// The caller records interruption before releasing the graph's cancelled contexts.
+func startRun(ctx context.Context, out *Run, run RunFunc, interrupted *atomic.Bool) <-chan Result {
+	runCtx := out.beginRunContext(watchedContext{ctx})
 	done := make(chan Result, 1)
 	go func() {
 		// Sent from a defer so a callback ending via runtime.Goexit (testing.T.FailNow) still releases the waiter.
@@ -77,11 +99,11 @@ func runWithSignals(ctx context.Context, out *Run, run RunFunc, sigCh <-chan pro
 		defer func() {
 			if r := recover(); r != nil {
 				// The panic ends the process; the run records it as the panic it was, not as an exit.
-				concludeRunAfterExit(out, &interrupted, true, graph.PanicError(r))
+				concludeRunAfterExit(out, interrupted, true, graph.PanicError(r))
 				panic(r)
 			}
 			if !finished {
-				result = concludeRunAfterExit(out, &interrupted, returned, err)
+				result = concludeRunAfterExit(out, interrupted, returned, err)
 			}
 			done <- result
 		}()
@@ -89,36 +111,11 @@ func runWithSignals(ctx context.Context, out *Run, run RunFunc, sigCh <-chan pro
 			err = run(runCtx, out)
 		}
 		returned = true
-		result = concludeInterruptible(out, &interrupted, err)
+		result = concludeInterruptible(out, interrupted, err)
 		finished = true
 	}()
 
-	for {
-		select {
-		case result := <-done:
-			return result
-		case sig := <-sigCh:
-			// A signal a running Task named in CleanStop ends only that Task.
-			if out.cleanStops.Stop(sig) {
-				continue
-			}
-		case <-ctx.Done():
-		}
-		break
-	}
-	interrupted.Store(true)
-	out.interrupt(string(cancelled))
-	return awaitInterrupted(sigCh, done)
-}
-
-// awaitInterrupted waits for the Result; a second signal returns Cancelled at once.
-func awaitInterrupted(sigCh <-chan process.Signal, done <-chan Result) Result {
-	select {
-	case result := <-done:
-		return result
-	case <-sigCh:
-		return Result{Conclusion: Conclusion{Outcome: Cancelled, cancelled: true, exitCode: exitCancelled}}
-	}
+	return done
 }
 
 // watchedContext keeps the caller's deadline and values but not its cancellation.
