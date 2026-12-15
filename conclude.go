@@ -11,10 +11,20 @@ import (
 var errRunExitedWithoutReturn = errors.New("run callback exited without returning (runtime.Goexit)")
 
 func concludeInterruptible(out *Run, interrupted *atomic.Bool, runErr error) Result {
-	if interrupted.Load() {
-		return concludeCancelled(out, runErr)
+	cancelled := interrupted.Load()
+	if !cancelled && runErr != nil && !out.anyFailed() {
+		// A failed task already records the application error; don't add a duplicate row.
+		out.end(runErr)
 	}
-	return concludeRun(out, runErr)
+	finishErr := out.finish()
+	closeErr := out.close()
+	conclusion := out.conclusion()
+	// Cancellation keeps its recorded exit status. Otherwise renderer failures
+	// discovered while flushing escalate an otherwise successful result.
+	if !cancelled && conclusion.exitCode == exitOK && (errors.Is(finishErr, errRenderer) || errors.Is(closeErr, errRenderer)) {
+		conclusion.exitCode = exitFailed
+	}
+	return Result{Conclusion: conclusion, Err: out.resultErr(runErr)}
 }
 
 func concludeRunAfterExit(out *Run, interrupted *atomic.Bool, returned bool, runErr error) Result {
@@ -22,29 +32,6 @@ func concludeRunAfterExit(out *Run, interrupted *atomic.Bool, returned bool, run
 		runErr = errRunExitedWithoutReturn
 	}
 	return concludeInterruptible(out, interrupted, runErr)
-}
-
-func concludeRun(out *Run, runErr error) Result {
-	if runErr != nil && !out.anyFailed() {
-		// Record the application error only when no entity already Failed (avoids a duplicate Fail row).
-		out.end(runErr)
-	}
-	finishErr := out.finish()
-	closeErr := out.close()
-	conclusion := out.conclusion()
-	// Bookkeeping misuse is already in the Conclusion. A renderer or write failure surfaces after
-	// the band is flushed, so it escalates an otherwise-OK exit code here.
-	if conclusion.exitCode == exitOK && (errors.Is(finishErr, errRenderer) || errors.Is(closeErr, errRenderer)) {
-		conclusion.exitCode = exitFailed
-	}
-	return Result{Conclusion: conclusion, Err: out.resultErr(runErr)}
-}
-
-// concludeCancelled: the recorded Cancel's Conclusion alone yields ExitCancelled; runErr rides as Result.Err.
-func concludeCancelled(out *Run, runErr error) Result {
-	_ = out.finish()
-	_ = out.close()
-	return Result{Conclusion: out.conclusion(), Err: out.resultErr(runErr)}
 }
 
 // resultErr is Result.Err: what the body returned, joined with every misuse the run recorded.
