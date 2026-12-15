@@ -34,9 +34,25 @@ func concludeRunAfterExit(out *Run, interrupted *atomic.Bool, returned bool, run
 	return concludeInterruptible(out, interrupted, runErr)
 }
 
-// resultErr is Result.Err: what the body returned, joined with every misuse the run recorded.
+// resultErr is Result.Err: what the body returned, the error every failed Task
+// returned, joined with every misuse the run recorded.
 func (r *Run) resultErr(runErr error) error {
-	return joinErrors(runErr, r.allMisuse())
+	return joinErrors(runErr, joinErrors(r.failedTaskErrors(), r.allMisuse()))
+}
+
+// failedTaskErrors is the error each failed Task's work returned, in
+// declaration order. A Task that returned an error and settled Refused,
+// Excluded or Cancelled contributes nothing: those are endings, not failures.
+func (r *Run) failedTaskErrors() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var errs []error
+	for _, t := range r.tasks {
+		if err := t.node.Failure(); err != nil && t.node.Rec.State() == failed {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (r *Run) anyFailed() bool {
