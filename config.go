@@ -10,9 +10,14 @@ import (
 
 	"github.com/zachbornheimer/evident-output/v2/internal/fs"
 	"github.com/zachbornheimer/evident-output/v2/internal/process"
+	txt "github.com/zachbornheimer/evident-output/v2/internal/project"
 	"github.com/zachbornheimer/evident-output/v2/internal/project/live"
 	"github.com/zachbornheimer/evident-output/v2/internal/terminal"
 )
+
+func (r *Run) humanStyle() txt.Style {
+	return txt.Style{Color: !r.cfg.noColor, Verbose: r.cfg.verbose, Profile: r.cfg.glyphs}
+}
 
 // Config holds a run's settings, passed to Main or Execute. The zero Config is
 // complete: Name defaults to the binary name, and Output to Human on a terminal

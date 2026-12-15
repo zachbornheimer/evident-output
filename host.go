@@ -1,6 +1,7 @@
 package evo
 
 import (
+	"context"
 	"github.com/zachbornheimer/evident-output/v2/internal/change"
 	"github.com/zachbornheimer/evident-output/v2/internal/fs"
 	"github.com/zachbornheimer/evident-output/v2/internal/graph"
@@ -8,6 +9,26 @@ import (
 	"github.com/zachbornheimer/evident-output/v2/internal/project/wire"
 	"github.com/zachbornheimer/evident-output/v2/internal/record"
 )
+
+func (r *Run) ensureOpen() error {
+	if r.closed || r.finishing || r.finished {
+		return errClosed
+	}
+	return nil
+}
+
+// beginRunContext installs the caller context as the parent of the graph's task scopes.
+func (r *Run) beginRunContext(ctx context.Context) context.Context {
+	return r.graph.BeginRunContext(ctx)
+}
+
+// interrupt lets the graph record cancellation before releasing active callbacks.
+func (r *Run) interrupt(reason string) {
+	if r == nil {
+		return
+	}
+	r.graph.Interrupt(cancelCauseUser, func() { r.graph.CancelActive(reason) })
+}
 
 // runHost is the Run as graph, freshness and change borrow it: it implements graph.Host,
 // freshness.Narration and change.Engine.
