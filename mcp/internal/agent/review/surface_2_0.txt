@@ -25,6 +25,7 @@ func (r *Run) resultErr()
 func (r *Run) anyFailed()
 func (r *Run) conclusion()
 func (r *Run) explainCancellationLocked()
+func (r *Run) humanStyle()
 
 type Config struct {
 	Name		string
@@ -214,6 +215,9 @@ type FileSpec struct {
 }
 
 func (s FileSpec) toChange()
+func (r *Run) ensureOpen()
+func (r *Run) beginRunContext()
+func (r *Run) interrupt()
 func (r *Run) newChangeHost()
 func (r *Run) taskNameLocked()
 func (r *Run) stateOf()
@@ -307,13 +311,11 @@ func (r *Run) ResultWriter() io.Writer
 func (r *Run) routeResult()
 func Execute(ctx context.Context, cfg Config, run RunFunc) Result
 func Main(cfg Config, run RunFunc) int
-func (r *Run) ensureOpen()
-func (r *Run) close()
-func (r *Run) beginRunContext()
-func (r *Run) humanStyle()
-func (r *Run) interrupt()
 
 type RunFunc func(context.Context, *Run) error
+
+func (r *Run) close()
+
 type Task struct{}
 
 func (t *Task) declared()
