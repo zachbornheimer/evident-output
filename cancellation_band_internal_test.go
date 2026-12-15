@@ -23,6 +23,7 @@ func runInterruptedPrune(t *testing.T, committed bool) (string, int) {
 	branches := group.Task("branches")
 
 	blocking := make(chan struct{})
+	declared := make(chan struct{})
 	code := make(chan int, 1)
 	go func() {
 		code <- out.run(context.Background(), func(ctx context.Context, r *Run) error {
@@ -39,11 +40,13 @@ func runInterruptedPrune(t *testing.T, committed bool) (string, int) {
 				return nil
 			})
 			branches.Define(func(ctx context.Context) error { return nil })
+			close(declared)
 			return worktrees.wait()
 		}).ExitCode()
 	}()
 
 	<-blocking
+	<-declared
 	interrupt()
 	exit := <-code
 	return buf.String(), exit
@@ -65,6 +68,7 @@ func TestCancellation_RenderedBandMatchesContract(t *testing.T) {
 	worktrees := group.Task("worktrees")
 	branches := group.Task("branches")
 	blocking := make(chan struct{})
+	declared := make(chan struct{})
 	code := make(chan int, 1)
 	go func() {
 		code <- out.run(context.Background(), func(ctx context.Context, r *Run) error {
@@ -78,10 +82,12 @@ func TestCancellation_RenderedBandMatchesContract(t *testing.T) {
 				return nil
 			})
 			branches.Define(func(ctx context.Context) error { return nil })
+			close(declared)
 			return worktrees.wait()
 		}).ExitCode()
 	}()
 	<-blocking
+	<-declared
 	interrupt()
 	<-code
 
