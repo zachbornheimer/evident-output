@@ -44,6 +44,22 @@ func TestCutReleaseDropsMCPReplace(t *testing.T) {
 	}
 }
 
+// The live changelog uses Keep a Changelog's "## [Unreleased]". Cutting a
+// release must promote that heading; requiring a hand-renamed
+// "## X.Y.Z (unreleased)" section is how a ready fix stays unpublished.
+func TestCutReleasePromotesKeepAChangelogUnreleased(t *testing.T) {
+	repo := newScratchRepoWithChangelog(t, "# Changelog\n\n## [Unreleased]\n\n- first\n")
+	runScript(t, repo)
+
+	released := git(t, repo, "show", releaseTag+":CHANGELOG.md")
+	if !strings.Contains(released, "## [2.0.0] - ") {
+		t.Errorf("tagged changelog was not promoted from ## [Unreleased]:\n%s", released)
+	}
+	if strings.Contains(released, "## [Unreleased]") {
+		t.Errorf("tagged changelog still has an unreleased heading:\n%s", released)
+	}
+}
+
 func runScript(t *testing.T, repo string) {
 	t.Helper()
 	proxy := buildRootProxy(t)
@@ -91,6 +107,11 @@ func git(t *testing.T, dir string, args ...string) string {
 // constant, a changelog with the in-flight section, and a copy of the script.
 func newScratchRepo(t *testing.T) string {
 	t.Helper()
+	return newScratchRepoWithChangelog(t, "# Changelog\n\n## 2.0.0 (unreleased)\n\n- first\n")
+}
+
+func newScratchRepoWithChangelog(t *testing.T, changelog string) string {
+	t.Helper()
 	script, err := os.ReadFile(filepath.Join("..", "cut-release.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +123,7 @@ func newScratchRepo(t *testing.T) string {
 		"internal/project/wire/stream.go": "package wire\n\nconst Release = \"v1.0.0\"\n",
 		"tools/scripts/sync-release-pins/main.go":     "package main\n\nfunc main() {}\n",
 		"testdata/api_golden.txt":                     "api\n",
-		"CHANGELOG.md":                                "# Changelog\n\n## 2.0.0 (unreleased)\n\n- first\n",
+		"CHANGELOG.md":                                changelog,
 		"mcp/internal/agent/sections/sections.go":     "package sections\n",
 		"mcp/go.mod":                                  "module " + mcpModule + "\n\ngo 1.25.0\n\nrequire " + rootModule + " " + releaseTag + "\n\nreplace " + rootModule + " => ..\n",
 		"README.md":                                   "# scratch\n",
