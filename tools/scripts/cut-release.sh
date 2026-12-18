@@ -11,8 +11,9 @@
 # the mcp module one commit later with its local replace dropped (see
 # "Release order" below).
 #
-# CHANGELOG hygiene: the in-flight section is headed "## X.Y.Z (unreleased)".
-# This script rewrites it to "## [X.Y.Z] - YYYY-MM-DD" (CUT_RELEASE_DATE
+# CHANGELOG hygiene: the in-flight section is Keep a Changelog's
+# "## [Unreleased]", or the older "## X.Y.Z (unreleased)". This script
+# rewrites that heading to "## [X.Y.Z] - YYYY-MM-DD" (CUT_RELEASE_DATE
 # overrides today's date) and stages CHANGELOG.md with the pin commit. It
 # refuses to tag if the changelog has neither that section nor a released
 # "## [X.Y.Z]" heading (set CUT_RELEASE_ALLOW_CHANGELOG_DRIFT=1 to override).
@@ -82,18 +83,26 @@ echo "cut-release: ${current} → ${next}"
 bare="${next#v}"
 changelog="CHANGELOG.md"
 unreleased_heading="## ${bare} (unreleased)"
+keep_a_changelog_unreleased="## [Unreleased]"
 release_date="${CUT_RELEASE_DATE:-$(date +%Y-%m-%d)}"
+promote_changelog() {
+	local old="$1"
+	local tmp_changelog
+	tmp_changelog="$(mktemp)"
+	awk -v old="$old" -v new="## [${bare}] - ${release_date}" '$0 == old {print new; next} {print}' "$changelog" >"$tmp_changelog"
+	mv "$tmp_changelog" "$changelog"
+	echo "cut-release: CHANGELOG.md: ${old} → ## [${bare}] - ${release_date}"
+}
 if [[ -f "$changelog" && "${CUT_RELEASE_ALLOW_CHANGELOG_DRIFT:-}" != "1" ]]; then
 	if command grep -Eq "^## \\[${bare}\\]( |$)" "$changelog"; then
 		:
+	elif command grep -Fxq "$keep_a_changelog_unreleased" "$changelog"; then
+		promote_changelog "$keep_a_changelog_unreleased"
 	elif command grep -Fxq "$unreleased_heading" "$changelog"; then
-		tmp_changelog="$(mktemp)"
-		awk -v old="$unreleased_heading" -v new="## [${bare}] - ${release_date}" '$0 == old {print new; next} {print}' "$changelog" >"$tmp_changelog"
-		mv "$tmp_changelog" "$changelog"
-		echo "cut-release: CHANGELOG.md: ${unreleased_heading} → ## [${bare}] - ${release_date}"
+		promote_changelog "$unreleased_heading"
 	else
-		echo "cut-release: CHANGELOG.md has neither '${unreleased_heading}' nor '## [${bare}]'." >&2
-		echo "cut-release: name the in-flight section '${unreleased_heading}', then re-run." >&2
+		echo "cut-release: CHANGELOG.md has neither '${keep_a_changelog_unreleased}', '${unreleased_heading}', nor '## [${bare}]'." >&2
+		echo "cut-release: keep the in-flight section as '${keep_a_changelog_unreleased}', then re-run." >&2
 		echo "cut-release: override with CUT_RELEASE_ALLOW_CHANGELOG_DRIFT=1 only if intentional." >&2
 		exit 1
 	fi
