@@ -105,6 +105,17 @@ func (g *Graph) failedByRefusedRead(t *Task, err error) error {
 	return err
 }
 
+// KeepFailure holds what the Task's work returned, so the run can carry the
+// error a failed Task ended with in Result.Err (§7). The first kept error wins.
+func (t *Task) KeepFailure(err error) {
+	if err != nil {
+		t.failure.keep(err)
+	}
+}
+
+// Failure is the error the Task's work returned, nil when it returned none.
+func (t *Task) Failure() error { return t.failure.held() }
+
 // refusal is the first error kept against a Task, the Task's own: kept and
 // read without the graph's lock, since every callback reads it as it
 // returns.
