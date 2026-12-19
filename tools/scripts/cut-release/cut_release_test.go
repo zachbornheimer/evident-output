@@ -1,5 +1,4 @@
-// Package cutrelease holds the release script's tests. The script itself is
-// tools/scripts/cut-release.sh; the tests run it against a scratch repository.
+// Package cutrelease runs tools/scripts/cut-release.sh against a scratch repo.
 package cutrelease
 
 import (
@@ -9,66 +8,80 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zachbornheimer/evident-output/v2/tools/gitenv"
 )
 
 const (
-	rootModule   = "github.com/zachbornheimer/evident-output/v2"
-	mcpModule    = "github.com/zachbornheimer/evident-output/mcp/v2"
-	releaseTag   = "v2.0.0"
-	mcpReleaseTg = "mcp/" + releaseTag
+	rootModule = "github.com/zachbornheimer/evident-output/v2"
+	mcpModule  = "github.com/zachbornheimer/evident-output/mcp/v2"
+	releaseTag = "v2.0.0"
+	mcpTag     = "mcp/" + releaseTag
+	versionID  = "2.0.0"
 )
 
-// A published mcp module must not carry a replace directive: `go install
-// <mcp>@version` refuses any module whose go.mod has one. The release script
-// owns that, so its tagged mcp/go.mod is the evidence.
-func TestCutReleaseDropsMCPReplace(t *testing.T) {
-	repo := newScratchRepo(t)
-	runScript(t, repo)
-
-	mcpGoMod := git(t, repo, "show", mcpReleaseTg+":mcp/go.mod")
-	if strings.Contains(mcpGoMod, "replace") || strings.Contains(mcpGoMod, "=>") {
-		t.Errorf("%s:mcp/go.mod still holds a replace directive:\n%s", mcpReleaseTg, mcpGoMod)
+func TestPublishedMCPDropsReplace(t *testing.T) {
+	repo := cut(t, unreleasedChangelog())
+	published := taggedFile(t, repo, mcpTag, "mcp/go.mod")
+	if moduleHasReplace(published) {
+		t.Errorf("%s:mcp/go.mod still has a replace directive:\n%s", mcpTag, published)
 	}
-	if !strings.Contains(mcpGoMod, rootModule+" "+releaseTag) {
-		t.Errorf("%s:mcp/go.mod does not require %s %s:\n%s", mcpReleaseTg, rootModule, releaseTag, mcpGoMod)
+	if !moduleRequires(published, rootModule, releaseTag) {
+		t.Errorf("%s:mcp/go.mod does not require %s %s:\n%s", mcpTag, rootModule, releaseTag, published)
 	}
-
-	rootMCP := git(t, repo, "show", releaseTag+":mcp/go.mod")
-	if !strings.Contains(rootMCP, "replace") {
-		t.Errorf("root tag %s should still hold the local replace; the mcp tag is the one that drops it", releaseTag)
+	rootMCP := taggedFile(t, repo, releaseTag, "mcp/go.mod")
+	if !moduleHasReplace(rootMCP) {
+		t.Errorf("root tag %s mcp/go.mod lost its local replace:\n%s", releaseTag, rootMCP)
 	}
-	rootCommit := git(t, repo, "rev-parse", releaseTag+"^{commit}")
-	mcpParent := git(t, repo, "rev-parse", mcpReleaseTg+"^")
-	if rootCommit != mcpParent {
-		t.Errorf("%s must be tagged one commit after %s (root %s, mcp parent %s)", mcpReleaseTg, releaseTag, rootCommit, mcpParent)
+	if commitOf(t, repo, mcpTag+"^") != commitOf(t, repo, releaseTag+"^{commit}") {
+		t.Errorf("%s is not tagged one commit after %s", mcpTag, releaseTag)
 	}
 }
 
-// The live changelog uses Keep a Changelog's "## [Unreleased]". Cutting a
-// release must promote that heading; requiring a hand-renamed
-// "## X.Y.Z (unreleased)" section is how a ready fix stays unpublished.
-func TestCutReleasePromotesKeepAChangelogUnreleased(t *testing.T) {
-	repo := newScratchRepoWithChangelog(t, "# Changelog\n\n## [Unreleased]\n\n- first\n")
-	runScript(t, repo)
-
-	released := git(t, repo, "show", releaseTag+":CHANGELOG.md")
-	if !strings.Contains(released, "## [2.0.0] - ") {
+func TestChangelogPromotesUnreleased(t *testing.T) {
+	repo := cut(t, unreleasedChangelog())
+	released := taggedFile(t, repo, releaseTag, "CHANGELOG.md")
+	if !changelogPromoted(released, versionID) {
 		t.Errorf("tagged changelog was not promoted from ## [Unreleased]:\n%s", released)
 	}
-	if strings.Contains(released, "## [Unreleased]") {
-		t.Errorf("tagged changelog still has an unreleased heading:\n%s", released)
-	}
 }
 
-func runScript(t *testing.T, repo string) {
+func unreleasedChangelog() string {
+	return "# Changelog\n\n## [Unreleased]\n\n- first\n"
+}
+
+func moduleHasReplace(goMod string) bool {
+	for _, line := range strings.Split(goMod, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "replace ") {
+			return true
+		}
+	}
+	return false
+}
+
+func moduleRequires(goMod, module, version string) bool {
+	needle := "require " + module + " " + version
+	for _, line := range strings.Split(goMod, "\n") {
+		if strings.TrimSpace(line) == needle {
+			return true
+		}
+	}
+	return false
+}
+
+func changelogPromoted(body, version string) bool {
+	return strings.Contains(body, "## ["+version+"] - ") && !strings.Contains(body, "## [Unreleased]")
+}
+
+func cut(t *testing.T, changelog string) string {
 	t.Helper()
-	proxy := buildRootProxy(t)
+	repo := scratchRepo(t, changelog)
 	cmd := exec.Command("bash", "tools/scripts/cut-release.sh")
 	cmd.Dir = repo
-	cmd.Env = append(scratchEnv(t),
+	cmd.Env = append(gitenv.Scrub(os.Environ()),
 		"VERSION="+releaseTag,
 		"CUT_RELEASE_PUSH=0",
-		"GOPROXY=file://"+proxy,
+		"GOPROXY=file://"+fileProxy(t),
 		"GOSUMDB=off",
 		"GOFLAGS=-modcacherw",
 		"GOMODCACHE="+t.TempDir(),
@@ -78,45 +91,49 @@ func runScript(t *testing.T, repo string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("cut-release.sh: %v\n%s", err, out)
 	}
+	return repo
 }
 
-func scratchEnv(t *testing.T) []string {
+func taggedFile(t *testing.T, repo, tag, path string) string {
 	t.Helper()
-	return append(os.Environ(),
-		"GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
-		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
-	)
+	return git(t, repo, "show", tag+":"+path)
 }
 
-func git(t *testing.T, dir string, args ...string) string {
+func commitOf(t *testing.T, repo, rev string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = scratchEnv(t)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+	return git(t, repo, "rev-parse", rev)
+}
+
+func scratchRepo(t *testing.T, changelog string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeTree(t, dir, releaseTree(t, changelog))
+	git(t, dir, "init", "--quiet", "-b", "main")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "--quiet", "-m", "chore: scratch")
+	return dir
+}
+
+func writeTree(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return strings.TrimSpace(string(out))
 }
 
-// newScratchRepo lays down the smallest tree the script's steps run against:
-// two Go modules (root and mcp, mcp replaced onto the root), the Release
-// constant, a changelog with the in-flight section, and a copy of the script.
-func newScratchRepo(t *testing.T) string {
-	t.Helper()
-	return newScratchRepoWithChangelog(t, "# Changelog\n\n## 2.0.0 (unreleased)\n\n- first\n")
-}
-
-func newScratchRepoWithChangelog(t *testing.T, changelog string) string {
+func releaseTree(t *testing.T, changelog string) map[string]string {
 	t.Helper()
 	script, err := os.ReadFile(filepath.Join("..", "cut-release.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{
+	return map[string]string{
 		"tools/scripts/cut-release.sh":    string(script),
 		"go.mod":                          "module " + rootModule + "\n\ngo 1.25.0\n",
 		"evo.go":                          "package evo\n",
@@ -134,47 +151,36 @@ func newScratchRepoWithChangelog(t *testing.T, changelog string) string {
 		"mcp/internal/buildversion/buildversion.go":   "package buildversion\n",
 		"mcp/main.go":                                 "package main\n\nimport _ \"" + rootModule + "\"\n\nfunc main() {}\n",
 	}
-	dir := t.TempDir()
-	for name, content := range files {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	git(t, dir, "init", "--quiet", "-b", "main")
-	git(t, dir, "add", ".")
-	git(t, dir, "commit", "--quiet", "-m", "chore: scratch")
-	return dir
 }
 
-// buildRootProxy publishes the root module at the release tag into a file://
-// GOPROXY, standing in for the public proxy that resolves it after the real
-// root tag is pushed.
-func buildRootProxy(t *testing.T) string {
+func fileProxy(t *testing.T) string {
 	t.Helper()
 	proxy := t.TempDir()
-	versionDir := filepath.Join(proxy, filepath.FromSlash(rootModule), "@v")
-	if err := os.MkdirAll(versionDir, 0o750); err != nil {
+	dir := filepath.Join(proxy, filepath.FromSlash(rootModule), "@v")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	goMod := "module " + rootModule + "\n\ngo 1.25.0\n"
-	write := func(name, content string) {
-		if err := os.WriteFile(filepath.Join(versionDir, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("list", releaseTag+"\n")
-	write(releaseTag+".info", `{"Version":"`+releaseTag+`","Time":"2026-01-01T00:00:00Z"}`)
-	write(releaseTag+".mod", goMod)
+	writeProxyText(t, dir, "list", releaseTag+"\n")
+	writeProxyText(t, dir, releaseTag+".info", `{"Version":"`+releaseTag+`","Time":"2026-01-01T00:00:00Z"}`)
+	writeProxyText(t, dir, releaseTag+".mod", goMod)
+	writeProxyZip(t, dir, goMod)
+	return proxy
+}
 
-	archive, err := os.Create(filepath.Join(versionDir, releaseTag+".zip"))
+func writeProxyText(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeProxyZip(t *testing.T, dir, goMod string) {
+	t.Helper()
+	archive, err := os.Create(filepath.Join(dir, releaseTag+".zip"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = archive.Close() })
 	zw := zip.NewWriter(archive)
 	for name, content := range map[string]string{"go.mod": goMod, "evo.go": "package evo\n"} {
 		w, err := zw.Create(rootModule + "@" + releaseTag + "/" + name)
@@ -188,5 +194,16 @@ func buildRootProxy(t *testing.T) string {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return proxy
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := gitenv.Command(dir, args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
 }
