@@ -122,9 +122,9 @@ cp testdata/api_golden.txt testdata/api_golden_released.txt
 go test . -run 'PublishedRelease|VersionDrift' -count=1
 
 msg="${CUT_RELEASE_MESSAGE:-chore(${next}): cut release}"
-git add "$release_file" README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go CHANGELOG.md testdata/api_golden_released.txt 2>/dev/null || true
+git add "$release_file" go.work mcp/cmd/evident-output-mcp/config_client.go README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go CHANGELOG.md testdata/api_golden_released.txt 2>/dev/null || true
 # Stage any pin surface the syncer touched (and CHANGELOG if promoted in-tree)
-git add -u README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go "$release_file" CHANGELOG.md 2>/dev/null || true
+git add -u go.work mcp/cmd/evident-output-mcp/config_client.go README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go "$release_file" CHANGELOG.md 2>/dev/null || true
 if [[ -n "$(git status --porcelain)" ]]; then
 	git commit -m "$msg"
 else
