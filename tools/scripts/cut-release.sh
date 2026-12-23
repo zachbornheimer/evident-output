@@ -125,6 +125,11 @@ msg="${CUT_RELEASE_MESSAGE:-chore(${next}): cut release}"
 git add "$release_file" README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go CHANGELOG.md testdata/api_golden_released.txt 2>/dev/null || true
 # Stage any pin surface the syncer touched (and CHANGELOG if promoted in-tree)
 git add -u README.md mcp/docs/mcp.md mcp/internal/agent/sections/embedded mcp/skills mcp/integrations mcp/go.mod mcp/internal/buildversion/buildversion.go "$release_file" CHANGELOG.md 2>/dev/null || true
+for optional in go.work mcp/cmd/evident-output-mcp/config_client.go; do
+	if [[ -f "$optional" ]]; then
+		git add -- "$optional" 2>/dev/null || true
+	fi
+done
 if [[ -n "$(git status --porcelain)" ]]; then
 	git commit -m "$msg"
 else
