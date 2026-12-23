@@ -104,6 +104,11 @@ var literalPins = []literalPin{
 	{"mcp/internal/buildversion/buildversion.go", regexp.MustCompile(`(PublishedRelease = ")v\d+\.\d+\.\d+(")`)},
 	// The MCP module's require of the root module it ships against.
 	{"mcp/go.mod", regexp.MustCompile(`(github\.com/zachbornheimer/evident-output/v2 )v\d+\.\d+\.\d+()`)},
+	// The workspace replace of the root module: Go requires it at the version the
+	// mcp module requires, so it moves with that require.
+	{"go.work", regexp.MustCompile(`(github\.com/zachbornheimer/evident-output/v2 )v\d+\.\d+\.\d+( => \.)`)},
+	// The MCP config printer's fallback pin when it carries no build version.
+	{"mcp/cmd/evident-output-mcp/config_client.go", regexp.MustCompile(`(pin = ")v\d+\.\d+\.\d+(")`)},
 }
 
 func (p literalPin) sync(root, want string) (bool, error) {
