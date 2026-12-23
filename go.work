@@ -4,5 +4,3 @@ use (
 	.
 	./mcp
 )
-
-replace github.com/zachbornheimer/evident-output/v2 => .
