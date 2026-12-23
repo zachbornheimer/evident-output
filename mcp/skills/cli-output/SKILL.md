@@ -16,7 +16,7 @@ license: Apache-2.0
 Portable skill for understandable CLI presentation. Prefer **Evident Output**
 when available; stay useful when it is not.
 
-**Pinned release:** `v2.0.0` (keep install commands on this pin; never `@latest`).
+**Pinned release:** `v2.0.1` (keep install commands on this pin; never `@latest`).
 
 ## Canonical locations (portable)
 
@@ -27,14 +27,14 @@ when available; stay useful when it is not.
 | **MCP package**          | `github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output-mcp`                                                                                                                  |
 | **CLI package**          | `github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output`                                                                                                                      |
 | **This skill in-repo**   | `mcp/skills/cli-output/SKILL.md`                                                                                                                                                          |
-| **MCP install (module)** | `go install github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output-mcp@v2.0.0` then `ln -sfn "$(go env GOPATH)/bin/evident-output-mcp" "$HOME/.local/bin/evident-output-mcp"` |
+| **MCP install (module)** | `go install github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output-mcp@v2.0.1` then `ln -sfn "$(go env GOPATH)/bin/evident-output-mcp" "$HOME/.local/bin/evident-output-mcp"` |
 
 Host-specific wiring (Grok, Claude Code, Codex, …) lives under `mcp/integrations/<host>/` in the repo — not in this skill.
 
 ## Capability fallback
 
 1. **Connected MCP** — tools below
-2. **Standalone CLI** — `go run github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output@v2.0.0 …`
+2. **Standalone CLI** — `go run github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output@v2.0.1 …`
 3. **This skill’s static guidance**
 
 ## MCP tool names (underscores only)
@@ -79,7 +79,7 @@ Trigger phrases: "adopt evident-output", "migrate to evo", "clean up CLI output"
 ## Install library
 
 ```bash
-go get github.com/zachbornheimer/evident-output/v2@v2.0.0
+go get github.com/zachbornheimer/evident-output/v2@v2.0.1
 ```
 
 ## Further reading
@@ -148,7 +148,7 @@ Secrets: set `Facades.Redactor`.
 ## Review
 
 ```bash
-go run github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output@v2.0.0 review ./path.go
+go run github.com/zachbornheimer/evident-output/mcp/v2/cmd/evident-output@v2.0.1 review ./path.go
 ```
 
 Until `recheck_required=false`. Rules include STREAM-003 (fmt.Print) and API-018 (os.Exit bypassing the conclusion).

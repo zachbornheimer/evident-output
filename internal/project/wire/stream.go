@@ -19,7 +19,7 @@ import (
 //
 // The root package's version_drift_test.go keeps the portable surface in
 // step with it.
-const Release = "v2.0.0"
+const Release = "v2.0.1"
 
 // Events is a run's "evo.event" JSONL stream. It numbers its lines
 // with its own counter, so they run 1, 2, 3 with no gap a consumer could
